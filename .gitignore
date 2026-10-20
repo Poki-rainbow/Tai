@@ -362,3 +362,12 @@ MigrationBackup/
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
 .vscode/settings.json
+
+# Local runtime data and backups
+/Data/
+/AppIcons/
+/WebFavicons/
+AppConfig.json
+*.db
+*.db-*
+*.bak*

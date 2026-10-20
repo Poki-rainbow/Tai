@@ -1,4 +1,4 @@
-﻿using Core.Librarys;
+using Core.Librarys;
 using Core.Models;
 using Core.Models.Db;
 using Core.Servicers.Interfaces;
@@ -87,12 +87,11 @@ namespace UI.ViewModels
             //ShowType = ShowTypeOptions[0];
             WeekOptions = weekOptions;
             SelectedWeek = weekOptions[0];
-            MonthDate = DateTime.Now;
-            TabbarSelectedIndex = 0;
-            Date = DateTime.Now;
-            YearDate = DateTime.Now;
-
-            LoadDayData();
+            MonthDate = SharedDateSelection.Date;
+            TabbarSelectedIndex = SharedDateSelection.Period;
+            Date = SharedDateSelection.Date;
+            YearDate = SharedDateSelection.Date;
+            LoadData();
 
             PropertyChanged += ChartPageVM_PropertyChanged;
             inputServicer.OnKeyUpInput += InputServicer_OnKeyUpInput;
@@ -153,6 +152,7 @@ namespace UI.ViewModels
 
         private void ChartPageVM_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
+            if (SharedDateSelection.IsApplying) return;
             if (e.PropertyName == nameof(Date))
             {
                 LoadDayData();
@@ -162,7 +162,7 @@ namespace UI.ViewModels
                 IsCanColumnSelect = true;
                 LoadData();
             }
-            if (e.PropertyName == nameof(SelectedWeek))
+            if (e.PropertyName == nameof(WeekDate))
             {
                 LoadWeekData();
             }
@@ -311,7 +311,7 @@ namespace UI.ViewModels
             DataMaximum = 0;
             Task.Run(() =>
             {
-                var weekDateArr = SelectedWeek.Name == "本周" ? Time.GetThisWeekDate() : Time.GetLastWeekDate();
+                var weekDateArr = SharedDateSelection.WeekRange(WeekDate);
                 WeekDateStr = weekDateArr[0].ToString("yyyy年MM月dd日") + " 到 " + weekDateArr[1].ToString("yyyy年MM月dd日");
                 string[] weekNames = { "周一", "周二", "周三", "周四", "周五", "周六", "周日", };
                 var chartData = new List<ChartsDataModel>();
@@ -558,7 +558,7 @@ namespace UI.ViewModels
                 if (TabbarSelectedIndex == 1)
                 {
                     //  周
-                    var weekDateArr = SelectedWeek.Name == "本周" ? Time.GetThisWeekDate() : Time.GetLastWeekDate();
+                    var weekDateArr = SharedDateSelection.WeekRange(WeekDate);
 
                     dateStart = weekDateArr[0];
                     dateEnd = weekDateArr[1];
@@ -578,9 +578,9 @@ namespace UI.ViewModels
                     dateStart = dateArr[0];
                     dateEnd = dateArr[1];
                 }
-                var list = data.GetDateRangelogList(dateStart, dateEnd, 5);
+                var appUsageData = MapToChartsData(data.GetDateRangelogList(dateStart, dateEnd));
 
-                TopData = MapToChartsData(list);
+                TopData = appUsageData.Take(5).ToList();
 
                 TopHours = TopData.Count > 0 ? Time.ToHoursString(TopData[0].Value) : "0";
 
@@ -606,7 +606,7 @@ namespace UI.ViewModels
             if (TabbarSelectedIndex == 1)
             {
                 //  周
-                var weekDateArr = Time.GetLastWeekDate();
+                var weekDateArr = SharedDateSelection.WeekRange(WeekDate.AddDays(-7));
                 dateStart = weekDateArr[0];
                 dateEnd = weekDateArr[1];
             }
@@ -687,10 +687,27 @@ namespace UI.ViewModels
                 bindModel.Tag = Time.ToString(item.Time);
                 bindModel.PopupText = item.AppModel?.File;
                 bindModel.Icon = item.AppModel?.IconFile;
+                bindModel.BadgeList = BuildAppBadgeList(item.AppModel);
                 resData.Add(bindModel);
             }
 
             return resData;
+        }
+
+        private List<ChartBadgeModel> BuildAppBadgeList(AppModel app)
+        {
+            var badges = new List<ChartBadgeModel>();
+            if (app?.Category != null)
+            {
+                badges.Add(new ChartBadgeModel()
+                {
+                    Name = app.Category.Name,
+                    Color = app.Category.Color,
+                    Type = ChartBadgeType.Category
+                });
+            }
+
+            return badges;
         }
 
         private void LoadSelectedColData()
@@ -717,7 +734,7 @@ namespace UI.ViewModels
                 else if (TabbarSelectedIndex == 1)
                 {
                     //  周
-                    var weekDateArr = SelectedWeek.Name == "本周" ? Time.GetThisWeekDate() : Time.GetLastWeekDate();
+                    var weekDateArr = SharedDateSelection.WeekRange(WeekDate);
                     var time = weekDateArr[0].AddDays(ColumnSelectedIndex);
                     DayHoursSelectedTime = time.ToString("yyyy年MM月dd日");
                     daysModelList = data.GetDateRangelogList(time, time);
@@ -751,6 +768,7 @@ namespace UI.ViewModels
                         bindModel.Tag = Time.ToString(item.Time);
                         bindModel.PopupText = item.AppModel?.File;
                         bindModel.Icon = item.AppModel?.IconFile;
+                        bindModel.BadgeList = BuildAppBadgeList(item.AppModel);
                         chartsDatas.Add(bindModel);
                     }
                 }
@@ -765,6 +783,7 @@ namespace UI.ViewModels
                         bindModel.Tag = Time.ToString(item.Time);
                         bindModel.PopupText = item.AppModel?.File;
                         bindModel.Icon = item.AppModel?.IconFile;
+                        bindModel.BadgeList = BuildAppBadgeList(item.AppModel);
                         chartsDatas.Add(bindModel);
                     }
                 }
@@ -911,7 +930,7 @@ namespace UI.ViewModels
                 else if (TabbarSelectedIndex == 1)
                 {
                     //  周
-                    var weekDateArr = SelectedWeek.Name == "本周" ? Time.GetThisWeekDate() : Time.GetLastWeekDate();
+                    var weekDateArr = SharedDateSelection.WeekRange(WeekDate);
                     var time = weekDateArr[0].AddDays(WebColSelectedIndex);
                     WebSitesColSelectedTimeText = time.ToString("yyyy年MM月dd日");
                     startTime = endTime = time;

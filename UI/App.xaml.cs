@@ -1,4 +1,4 @@
-﻿using Core;
+using Core;
 using Core.Librarys;
 using Core.Librarys.SQLite;
 using Core.Servicers.Instances;
@@ -122,6 +122,10 @@ namespace UI
             //  首页
             services.AddTransient<IndexPage>();
             services.AddTransient<IndexPageVM>();
+
+            //  时间轴
+            services.AddTransient<TimelinePage>();
+            services.AddTransient<TimelinePageVM>();
 
             //  数据页
             services.AddTransient<DataPage>();

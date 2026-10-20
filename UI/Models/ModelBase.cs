@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -32,9 +32,13 @@ namespace UI.Models
                     Name="网站"
                 }
         };
+        private DateTime weekDate = SharedDateSelection.Date;
+        public DateTime WeekDate { get { return weekDate; } set { weekDate = value; OnPropertyChanged(); } }
+
         public ModelBase()
         {
             ShowType = ShowTypeOptions[0];
+            PropertyChanged += (sender, e) => SharedDateSelection.Observe(this, e.PropertyName);
         }
         public virtual void Dispose() { }
     }

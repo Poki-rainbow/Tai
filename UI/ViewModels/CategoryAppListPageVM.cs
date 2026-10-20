@@ -1,4 +1,4 @@
-﻿using Core.Models;
+using Core.Models;
 using Core.Servicers.Interfaces;
 using System;
 using System.Collections.Generic;
@@ -17,6 +17,7 @@ namespace UI.ViewModels
     public class CategoryAppListPageVM : CategoryAppListPageModel
     {
         private readonly IAppData appData;
+        private readonly IData usageData;
         private readonly MainViewModel mainVM;
         private List<ChooseAppModel> appList;
         public Command ShowChooseCommand { get; set; }
@@ -25,9 +26,10 @@ namespace UI.ViewModels
         public Command SearchCommand { get; set; }
         public Command ChooseCloseCommand { get; set; }
         public Command DelCommand { get; set; }
-        public CategoryAppListPageVM(IAppData appData, MainViewModel mainVM)
+        public CategoryAppListPageVM(IAppData appData, IData usageData, MainViewModel mainVM)
         {
             this.appData = appData;
+            this.usageData = usageData;
             this.mainVM = mainVM;
 
 
@@ -179,6 +181,7 @@ namespace UI.ViewModels
             Task.Run(() =>
             {
                 appList = new List<ChooseAppModel>();
+                var lastUsedTimes = usageData.GetAppLastUsedTimes();
 
                 if (Category == null)
                 {
@@ -197,7 +200,12 @@ namespace UI.ViewModels
                         appList.Add(app);
                     }
                 }
-                appList = appList.OrderBy(m => m.App.Description).ToList();
+                appList = appList
+                    .OrderByDescending(m => lastUsedTimes.ContainsKey(m.App.ID)
+                        ? lastUsedTimes[m.App.ID]
+                        : DateTime.MinValue)
+                    .ThenByDescending(m => m.App.ID)
+                    .ToList();
 
                 AppList = appList;
             });

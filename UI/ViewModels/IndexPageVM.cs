@@ -1,4 +1,4 @@
-﻿using Core.Librarys;
+using Core.Librarys;
 using Core.Librarys.Image;
 using Core.Models;
 using Core.Models.Db;
@@ -23,6 +23,11 @@ namespace UI.ViewModels
 {
     public class IndexPageVM : IndexPageModel
     {
+        private static readonly string[] AppUsagePieColors =
+        {
+            "#4F6FDC", "#A9D825", "#51546D", "#FF934A", "#16A7CE",
+            "#FFC400", "#F45B85", "#7856B5", "#42BE9C", "#9AA0A6"
+        };
         public Command ToDetailCommand { get; set; }
         public Command RefreshCommand { get; set; }
         private readonly IData data;
@@ -33,6 +38,7 @@ namespace UI.ViewModels
         private readonly IAppConfig appConfig;
         private readonly IWebData _webData;
         private readonly IWebSiteContextMenuServicer _webSiteContextMenu;
+        private int _loadVersion;
         public List<SelectItemModel> MoreTypeOptions { get; set; }
         public IndexPageVM(
             IData data,
@@ -72,12 +78,23 @@ namespace UI.ViewModels
 
         private void Init()
         {
+            AppUsagePieData = new List<ChartsDataModel>();
             TabbarData = new System.Collections.ObjectModel.ObservableCollection<string>()
             {
-                "今日","本周"
+                "按天","按周","按月","按年"
             };
 
-            TabbarSelectedIndex = 0;
+            WeekOptions = new List<SelectItemModel>()
+            {
+                new SelectItemModel() { Id = 0, Name = "本周" },
+                new SelectItemModel() { Id = 1, Name = "上周" }
+            };
+            ShowType = ShowTypeOptions[0];
+            SelectedWeek = WeekOptions[0];
+            Date = SharedDateSelection.Date;
+            MonthDate = SharedDateSelection.Date;
+            YearDate = SharedDateSelection.Date;
+            TabbarSelectedIndex = SharedDateSelection.Period;
             AppContextMenu = appContextMenuServicer.GetContextMenu();
             WebSiteContextMenu = _webSiteContextMenu.GetContextMenu();
             PropertyChanged += IndexPageVM_PropertyChanged;
@@ -136,7 +153,13 @@ namespace UI.ViewModels
 
         private void IndexPageVM_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
-            if (e.PropertyName == nameof(TabbarSelectedIndex))
+            if (SharedDateSelection.IsApplying) return;
+            if (e.PropertyName == nameof(TabbarSelectedIndex)
+                || e.PropertyName == nameof(ShowType)
+                || e.PropertyName == nameof(Date)
+                || e.PropertyName == nameof(WeekDate)
+                || e.PropertyName == nameof(MonthDate)
+                || e.PropertyName == nameof(YearDate))
             {
                 LoadData();
             }
@@ -146,28 +169,54 @@ namespace UI.ViewModels
 
         private void LoadData()
         {
-            if (IsLoading)
+            int version = ++_loadVersion;
+            int showTypeId = ShowType?.Id ?? 0;
+            DateTime[] dateRange = GetSelectedDateRange();
+            UsagePieTitle = showTypeId == 0 ? "应用使用占比" : "网站使用占比";
+            IsLoading = true;
+
+            Task.Run(() =>
             {
-                return;
+                List<ChartsDataModel> usageData = showTypeId == 0
+                    ? MapToChartsData(data.GetDateRangelogList(dateRange[0], dateRange[1]))
+                    : MapToChartsData(_webData.GetDateRangeWebSiteList(dateRange[0], dateRange[1]));
+
+                if (version != _loadVersion)
+                {
+                    return;
+                }
+
+                WeekData = usageData;
+                AppUsagePieData = BuildAppUsagePieData(usageData);
+                UsageTotalTime = Time.ToHoursString(usageData.Sum(m => m.Value)) + " 小时";
+                IsLoading = false;
+            });
+        }
+
+        private DateTime[] GetSelectedDateRange()
+        {
+            if (TabbarSelectedIndex == 1)
+            {
+                var range = SharedDateSelection.WeekRange(WeekDate);
+                WeekDateStr = range[0].ToString("yyyy年MM月dd日") + " 到 " + range[1].ToString("yyyy年MM月dd日");
+                UsageTotalLabel = "所选周使用总时间";
+                return range;
+            }
+            if (TabbarSelectedIndex == 2)
+            {
+                UsageTotalLabel = MonthDate.ToString("yyyy年MM月") + "使用总时间";
+                return Time.GetMonthDate(MonthDate);
+            }
+            if (TabbarSelectedIndex == 3)
+            {
+                UsageTotalLabel = YearDate.ToString("yyyy年") + "使用总时间";
+                return Time.GetYearDate(YearDate);
             }
 
-            FrequentUseNum = appConfig.GetConfig().General.IndexPageFrequentUseNum + 1;
-            MoreNum = appConfig.GetConfig().General.IndexPageMoreNum + 1;
-
-            if (TabbarSelectedIndex == 0)
-            {
-                LoadTodayData();
-                LoadTodayMoreData();
-            }
-            else if (TabbarSelectedIndex == 1)
-            {
-                LoadThisWeekData();
-                LoadThisWeekMoreData();
-            }
-            //else
-            //{
-            //    LoadLastWeekData();
-            //}
+            UsageTotalLabel = Date.Date == DateTime.Now.Date
+                ? "今日使用总时间"
+                : Date.ToString("yyyy年MM月dd日") + "使用总时间";
+            return new[] { Date.Date, Date.Date };
         }
 
         #region 今日数据
@@ -179,11 +228,10 @@ namespace UI.ViewModels
             {
                 var list = data.GetDateRangelogList(DateTime.Now.Date, DateTime.Now.Date);
                 var res = MapToChartsData(list);
-                var topWebList = _webData.GetDateRangeWebSiteList(DateTime.Now, DateTime.Now, FrequentUseNum);
 
                 IsLoading = false;
                 WeekData = res;
-                WebFrequentUseData = MapToChartsData(topWebList);
+                AppUsagePieData = BuildAppUsagePieData(res);
             });
         }
 
@@ -212,12 +260,9 @@ namespace UI.ViewModels
                    var list = data.GetThisWeeklogList();
                    var res = MapToChartsData(list);
 
-                   var week = Time.GetThisWeekDate();
-                   var topWebList = _webData.GetDateRangeWebSiteList(week[0], week[1], FrequentUseNum);
-
                    IsLoading = false;
                    WeekData = res;
-                   WebFrequentUseData = MapToChartsData(topWebList);
+                   AppUsagePieData = BuildAppUsagePieData(res);
                });
 
 
@@ -300,6 +345,48 @@ namespace UI.ViewModels
             }
 
             return resData;
+        }
+
+        private List<ChartsDataModel> BuildAppUsagePieData(List<ChartsDataModel> appUsageData)
+        {
+            var source = (appUsageData ?? new List<ChartsDataModel>())
+                .OrderByDescending(m => m.Value)
+                .ToList();
+            var result = new List<ChartsDataModel>();
+            int namedCount = source.Count > 9 ? 8 : source.Count;
+
+            for (int i = 0; i < namedCount; i++)
+            {
+                var item = source[i];
+                string timeText = Time.ToString((int)item.Value);
+                result.Add(new ChartsDataModel()
+                {
+                    Data = item.Data,
+                    Name = item.Name,
+                    Value = item.Value,
+                    Tag = timeText,
+                    PopupText = item.Name + " " + timeText,
+                    Icon = item.Icon,
+                    Color = AppUsagePieColors[i % AppUsagePieColors.Length]
+                });
+            }
+
+            if (source.Count > namedCount)
+            {
+                double otherValue = source.Skip(namedCount).Sum(m => m.Value);
+                string otherName = "其他" + (source.Count - namedCount) + "个应用";
+                string timeText = Time.ToString((int)otherValue);
+                result.Add(new ChartsDataModel()
+                {
+                    Name = otherName,
+                    Value = otherValue,
+                    Tag = timeText,
+                    PopupText = otherName + " " + timeText,
+                    Color = AppUsagePieColors[result.Count % AppUsagePieColors.Length]
+                });
+            }
+
+            return result;
         }
         #endregion
         #endregion

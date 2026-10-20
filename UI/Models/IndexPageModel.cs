@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -36,6 +36,33 @@ namespace UI.Models
             }
         }
 
+        private DateTime Date_;
+        public DateTime Date { get { return Date_; } set { Date_ = value; OnPropertyChanged(); } }
+
+        private List<SelectItemModel> WeekOptions_;
+        public List<SelectItemModel> WeekOptions { get { return WeekOptions_; } set { WeekOptions_ = value; OnPropertyChanged(); } }
+
+        private SelectItemModel SelectedWeek_;
+        public SelectItemModel SelectedWeek { get { return SelectedWeek_; } set { SelectedWeek_ = value; OnPropertyChanged(); } }
+
+        private string WeekDateStr_;
+        public string WeekDateStr { get { return WeekDateStr_; } set { WeekDateStr_ = value; OnPropertyChanged(); } }
+
+        private DateTime MonthDate_;
+        public DateTime MonthDate { get { return MonthDate_; } set { MonthDate_ = value; OnPropertyChanged(); } }
+
+        private DateTime YearDate_;
+        public DateTime YearDate { get { return YearDate_; } set { YearDate_ = value; OnPropertyChanged(); } }
+
+        private string UsagePieTitle_;
+        public string UsagePieTitle { get { return UsagePieTitle_; } set { UsagePieTitle_ = value; OnPropertyChanged(); } }
+
+        private string UsageTotalLabel_;
+        public string UsageTotalLabel { get { return UsageTotalLabel_; } set { UsageTotalLabel_ = value; OnPropertyChanged(); } }
+
+        private string UsageTotalTime_;
+        public string UsageTotalTime { get { return UsageTotalTime_; } set { UsageTotalTime_ = value; OnPropertyChanged(); } }
+
 
         private List<ChartsDataModel> WeekData_;
         /// <summary>
@@ -45,6 +72,16 @@ namespace UI.Models
         {
             get { return WeekData_; }
             set { WeekData_ = value; OnPropertyChanged(); }
+        }
+
+        private List<ChartsDataModel> AppUsagePieData_;
+        /// <summary>
+        /// 今日或本周的应用使用时长占比
+        /// </summary>
+        public List<ChartsDataModel> AppUsagePieData
+        {
+            get { return AppUsagePieData_; }
+            set { AppUsagePieData_ = value; OnPropertyChanged(); }
         }
 
         private bool IsLoading_;

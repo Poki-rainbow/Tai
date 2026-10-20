@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
@@ -224,6 +224,7 @@ namespace UI.Controls.DatePickerBar
                     {
                         return;
                     }
+                    SetCurrentValue(SelectedDateProperty, date);
                     ScrollToActive(date);
                 };
 
@@ -350,6 +351,7 @@ namespace UI.Controls.DatePickerBar
                     {
                         return;
                     }
+                    SetCurrentValue(SelectedDateProperty, date);
                     ScrollToActive(date);
                 };
 
@@ -399,21 +401,13 @@ namespace UI.Controls.DatePickerBar
             {
                 return;
             }
-            if (ItemsDictionary.ContainsKey(SelectedDate))
+            // Visual positioning must not commit a new date through the two-way binding.
+            foreach (var item in ItemsDictionary.Values)
             {
-                //  如果存在旧的选中，先取消
-                ItemsDictionary[SelectedDate].IsSelected = false;
+                item.IsSelected = false;
             }
-
-            if (date != SelectedDate)
-            {
-                SelectedDate = date;
-            }
-
-
             ItemsDictionary[date].IsSelected = true;
-
-            var control = ItemsDictionary[SelectedDate];
+            var control = ItemsDictionary[date];
 
             Point relativePoint = control.TransformToAncestor(Container).Transform(new Point(0, 0));
 

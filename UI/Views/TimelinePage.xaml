@@ -1,0 +1,29 @@
+<Page x:Class="UI.Views.TimelinePage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:select="clr-namespace:UI.Controls.Select"
+      xmlns:timeline="clr-namespace:UI.Controls.Timeline"
+      Title="TimelinePage" Foreground="{DynamicResource StandardTextBrush}" Background="Transparent">
+    <Page.ContextMenu>
+        <ContextMenu>
+            <MenuItem Header="刷新" Command="{Binding RefreshCommand}"/>
+        </ContextMenu>
+    </Page.ContextMenu>
+    <StackPanel Margin="20">
+        <StackPanel Orientation="Horizontal">
+            <select:DateSelect Date="{Binding EndDate,Mode=TwoWay}"/>
+        </StackPanel>
+
+        <Border Margin="0,18,0,0" Padding="20" CornerRadius="10" Background="{DynamicResource SettingPanelBgBrush}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <TextBlock Text="{Binding TimelineTitle}" FontSize="16" FontWeight="SemiBold"/>
+                <timeline:TimelineChart Grid.Row="1" Margin="0,12,0,0" Height="{Binding ChartHeight}"
+                                        OpenAppCommand="{Binding OpenAppCommand}" Data="{Binding Sessions}" EndDate="{Binding EndDate}"/>
+            </Grid>
+        </Border>
+    </StackPanel>
+</Page>

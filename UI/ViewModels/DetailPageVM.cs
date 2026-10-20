@@ -1,4 +1,4 @@
-﻿using Core.Librarys;
+using Core.Librarys;
 using Core.Models;
 using Core.Models.Config;
 using Core.Servicers.Instances;
@@ -32,7 +32,6 @@ namespace UI.ViewModels
 
         private ConfigModel config;
         public Command BlockActionCommand { get; set; }
-        public Command ClearSelectMonthDataCommand { get; set; }
         public Command RefreshCommand { get; set; }
         private MenuItem _setCategoryMenuItem;
         private MenuItem _whiteListMenuItem;
@@ -54,7 +53,6 @@ namespace UI.ViewModels
             _uIServicer = uIServicer_;
 
             BlockActionCommand = new Command(new Action<object>(OnBlockActionCommand));
-            ClearSelectMonthDataCommand = new Command(new Action<object>(OnClearSelectMonthDataCommand));
             RefreshCommand = new Command(new Action<object>(OnRefreshCommand));
 
             Init();
@@ -66,7 +64,7 @@ namespace UI.ViewModels
         {
             App = main.Data as AppModel;
 
-            Date = DateTime.Now;
+            Date = SharedDateSelection.Date;
 
             TabbarData = new System.Collections.ObjectModel.ObservableCollection<string>()
             {
@@ -87,25 +85,25 @@ namespace UI.ViewModels
 
             SelectedWeek = weekOptions[0];
 
-            MonthDate = DateTime.Now;
+            MonthDate = SharedDateSelection.Date;
 
-            TabbarSelectedIndex = 0;
+            TabbarSelectedIndex = SharedDateSelection.Period;
 
-            Date = DateTime.Now;
+            Date = SharedDateSelection.Date;
 
-            YearDate = DateTime.Now;
+            YearDate = SharedDateSelection.Date;
 
-            ChartDate = DateTime.Now;
+            ChartDate = SharedDateSelection.Date;
 
             PropertyChanged += DetailPageVM_PropertyChanged;
 
             config = appConfig.GetConfig();
 
-            await LoadData();
+
 
             await LoadInfo();
 
-            LoadDayData();
+            LoadChartData();
 
             inputServicer.OnKeyUpInput += InputServicer_OnKeyUpInput;
 
@@ -157,10 +155,10 @@ namespace UI.ViewModels
 
             MenuItem reLoadData = new MenuItem();
             reLoadData.Header = "刷新";
-            reLoadData.Click += async (e, c) =>
+            reLoadData.Click += (e, c) =>
             {
                 LoadChartData();
-                await LoadData();
+    
             };
 
             MenuItem clear = new MenuItem();
@@ -239,7 +237,7 @@ namespace UI.ViewModels
             {
                 data.Clear(App.ID);
                 LoadChartData();
-                await LoadData();
+    
                 main.Toast("操作已执行", Controls.Window.ToastType.Success, Controls.Base.IconTypes.Accept);
             }
         }
@@ -291,21 +289,21 @@ namespace UI.ViewModels
             });
         }
 
-        private async void InputServicer_OnKeyUpInput(object sender, System.Windows.Forms.Keys key)
+        private void InputServicer_OnKeyUpInput(object sender, System.Windows.Forms.Keys key)
         {
             if (key == System.Windows.Forms.Keys.F5)
             {
                 //  刷新
                 LoadChartData();
-                await LoadData();
+    
             }
         }
 
-        private async void OnRefreshCommand(object obj)
+        private void OnRefreshCommand(object obj)
         {
             //  刷新
             LoadChartData();
-            await LoadData();
+
         }
 
         private void OnInfoMenuActionCommand(string action_)
@@ -358,15 +356,6 @@ namespace UI.ViewModels
             }
         }
 
-        private async void OnClearSelectMonthDataCommand(object obj)
-        {
-            bool isConfirm = await _uIServicer.ShowConfirmDialogAsync("清空确认", $"是否确定清空此应用 {Date.Year}年{Date.Month}月 的数据？");
-            if (isConfirm)
-            {
-                await Clear();
-            }
-        }
-
         private void OnBlockActionCommand(object obj)
         {
             if (obj.ToString() == "block")
@@ -385,12 +374,9 @@ namespace UI.ViewModels
             appConfig.Save();
         }
 
-        private async void DetailPageVM_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
+        private void DetailPageVM_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
-            if (e.PropertyName == nameof(Date))
-            {
-                await LoadData();
-            }
+            if (SharedDateSelection.IsApplying) return;
 
             if (e.PropertyName == nameof(Category))
             {
@@ -418,46 +404,9 @@ namespace UI.ViewModels
                 LoadChartData();
 
             }
-            if (e.PropertyName == nameof(SelectedWeek))
-            {
-                LoadWeekData();
-            }
-            if (e.PropertyName == nameof(MonthDate))
-            {
-                LoadMonthlyData();
-            }
-            if (e.PropertyName == nameof(YearDate))
-            {
-                LoadYearData();
-            }
         }
 
-        /// <summary>
-        /// 加载柱状图图表数据
-        /// </summary>
-        private void LoadChartData()
-        {
-            if (TabbarSelectedIndex == 0)
-            {
-                NameIndexStart = 0;
-
-                LoadDayData();
-            }
-            else if (TabbarSelectedIndex == 1)
-            {
-                LoadWeekData();
-            }
-            else if (TabbarSelectedIndex == 2)
-            {
-                NameIndexStart = 1;
-
-                LoadMonthlyData();
-            }
-            else if (TabbarSelectedIndex == 3)
-            {
-                LoadYearData();
-            }
-        }
+        private void LoadChartData() { LoadDayData(); }
 
         private void LoadCategorys(string categoryName)
         {
@@ -505,217 +454,60 @@ namespace UI.ViewModels
             );
         }
 
-        private async Task LoadData()
+        private void LoadDayData() { LoadUsageSessions(ChartDate.Date, ChartDate.Date.AddDays(1)); }
+        private int usageLoadVersion;
+        private async void LoadUsageSessions(DateTime start, DateTime end)
         {
-            await Task.Run(() =>
+            if (App == null) return;
+            int version = ++usageLoadVersion;
+            int appId = App.ID;
+            UsageSummary = "正在加载使用记录…";
+            UsageEmptyMessage = "";
+            UsageSessions = new List<AppUsageSessionRow>();
+            UsageTimeline = new List<TimelineSessionItem>();
+            var result = await Task.Run(() =>
             {
-                if (App != null)
+                long total = 0;
+                var rows = new List<AppUsageSessionRow>();
+                var clipped = new List<TimelineSessionItem>();
+                foreach (var session in data.GetAppSessions(start, end.AddDays(-1))
+                    .Where(x => x.AppModelID == appId && x.Duration > 0 && x.EndTime > x.StartTime)
+                    .OrderByDescending(x => x.StartTime))
                 {
-
-                    var monthData = data.GetProcessMonthLogList(App.ID, Date);
-                    int monthTotal = monthData.Sum(m => m.Time);
-                    Total = Time.ToString(monthTotal);
-
-                    DateTime start = new DateTime(Date.Year, Date.Month, 1);
-                    DateTime end = new DateTime(Date.Year, Date.Month, DateTime.DaysInMonth(Date.Year, Date.Month));
-                    var monthAllData = data.GetDateRangelogList(start, end);
-
-                    LongDay = "暂无数据";
-                    if (monthData.Count > 0)
-                    {
-                        var longDayData = monthData.OrderByDescending(m => m.Time).FirstOrDefault();
-                        LongDay = longDayData.Date.ToString("最长一天是在 dd 号，使用了 " + Time.ToString(longDayData.Time));
-
-                    }
-
-
-                    int monthAllTotal = monthAllData.Sum(m => m.Time);
-                    if (monthAllTotal > 0)
-                    {
-                        Ratio = (((double)monthTotal / (double)monthAllTotal)).ToString("P");
-                    }
-                    else
-                    {
-                        Ratio = "暂无数据";
-                    }
-                    Data = MapToChartsData(monthData);
-                    if (Data.Count == 0)
-                    {
-                        Data.Add(new ChartsDataModel()
-                        {
-                            DateTime = Date,
-                        });
-                    }
+                    var from = session.StartTime < start ? start : session.StartTime;
+                    var to = session.EndTime > end ? end : session.EndTime;
+                    if (to <= from) continue;
+                    // Retain recorded active duration; exclude any portion outside the selected range.
+                    var seconds = (long)Math.Round(Math.Min(session.Duration, (session.EndTime - session.StartTime).TotalSeconds)
+                        * (to - from).TotalSeconds / (session.EndTime - session.StartTime).TotalSeconds);
+                    if (seconds <= 0) continue;
+                    clipped.Add(new TimelineSessionItem { AppID = appId, StartTime = from, EndTime = to, Duration = (int)seconds, AppName = string.IsNullOrEmpty(App.Alias) ? (string.IsNullOrEmpty(App.Description) ? App.Name : App.Description) : App.Alias, IconFile = App.IconFile, Color = "#3524EB" });
                 }
-            });
-        }
-
-        private async Task Clear()
-        {
-            await Task.Run(async () =>
-            {
-                if (App != null)
+                var timeline = TimelinePageVM.NormalizeTimelineSessions(clipped);
+                foreach (var session in timeline.OrderByDescending(x => x.StartTime))
                 {
-                    main.Toast("正在处理");
-                    data.Clear(App.ID, Date);
-
-                    await LoadData();
-                    await LoadInfo();
-                    main.Toast("已清空");
-                }
-            }
-            );
-        }
-
-
-        private List<ChartsDataModel> MapToChartsData(List<Core.Models.DailyLogModel> list)
-        {
-            var resData = new List<ChartsDataModel>();
-
-            foreach (var item in list)
-            {
-                var bindModel = new ChartsDataModel();
-                bindModel.Data = item;
-                bindModel.Name = !string.IsNullOrEmpty(item.AppModel?.Alias) ? item.AppModel.Alias : string.IsNullOrEmpty(item.AppModel?.Description) ? item.AppModel.Name : item.AppModel.Description;
-                bindModel.Value = item.Time;
-                bindModel.Tag = Time.ToString(item.Time);
-                bindModel.PopupText = item.AppModel.File;
-                bindModel.Icon = item.AppModel.IconFile;
-                bindModel.DateTime = item.Date;
-                resData.Add(bindModel);
-            }
-
-            return resData;
-        }
-
-        #region 柱状图图表数据加载
-        /// <summary>
-        /// 加载天数据
-        /// </summary>
-        private void LoadDayData()
-        {
-            DataMaximum = 3600;
-            Task.Run(() =>
-            {
-                var list = data.GetAppDayData(App.ID, ChartDate);
-
-                var chartData = new List<ChartsDataModel>();
-
-                foreach (var item in list)
-                {
-
-                    chartData.Add(new ChartsDataModel()
-                    {
-                        Name = App.Description,
-                        Icon = App.IconFile,
-                        Values = item.Values,
+                    var from = session.StartTime;
+                    var to = session.EndTime;
+                    var seconds = session.Duration;
+                    total += seconds;
+                    rows.Add(new AppUsageSessionRow {
+                        DateLabel = from.ToString("yyyy年MM月dd日  dddd"),
+                        TimeRange = from.ToString("HH:mm:ss") + " — " + to.ToString(from.Date == to.Date ? "HH:mm:ss" : "MM月dd日 HH:mm:ss"),
+                        DurationLabel = FormatUsageDuration(seconds)
                     });
                 }
-
-                ChartData = chartData;
+                return new { Rows = rows, Total = total, Timeline = timeline };
             });
+            if (version != usageLoadVersion) return;
+            UsageSessions = result.Rows;
+            UsageTimeline = result.Timeline;
+            UsageSummary = "共 " + result.Rows.Count + " 段使用 · 显示时长 " + FormatUsageDuration(result.Total);
+            UsageEmptyMessage = result.Rows.Count == 0 ? "此时间范围内暂无超过 1 分钟的使用记录" : "";
         }
-
-        /// <summary>
-        /// 加载周数据
-        /// </summary>
-        private void LoadWeekData()
+        private static string FormatUsageDuration(long seconds)
         {
-            DataMaximum = 0;
-            Task.Run(() =>
-            {
-                var weekDateArr = SelectedWeek.Name == "本周" ? Time.GetThisWeekDate() : Time.GetLastWeekDate();
-
-                WeekDateStr = weekDateArr[0].ToString("yyyy年MM月dd日") + " 到 " + weekDateArr[1].ToString("yyyy年MM月dd日");
-
-                var list = data.GetAppRangeData(App.ID, weekDateArr[0], weekDateArr[1]);
-
-                var chartData = new List<ChartsDataModel>();
-
-                string[] weekNames = { "周一", "周二", "周三", "周四", "周五", "周六", "周日", };
-                foreach (var item in list)
-                {
-
-                    chartData.Add(new ChartsDataModel()
-                    {
-
-                        Name = App.Description,
-                        Icon = App.IconFile,
-                        Values = item.Values,
-                        ColumnNames = weekNames
-                    });
-                }
-
-                ChartData = chartData;
-            });
+            return (seconds >= 3600 ? (seconds / 3600) + "小时" : "")
+                + (seconds >= 60 ? (seconds % 3600 / 60) + "分钟" : "") + (seconds % 60) + "秒";
         }
-
-        /// <summary>
-        /// 加载月数据
-        /// </summary>
-        private void LoadMonthlyData()
-        {
-            DataMaximum = 0;
-            Task.Run(() =>
-            {
-                var dateArr = Time.GetMonthDate(MonthDate);
-
-                var list = data.GetAppRangeData(App.ID, dateArr[0], dateArr[1]);
-
-                var chartData = new List<ChartsDataModel>();
-
-                foreach (var item in list)
-                {
-
-                    chartData.Add(new ChartsDataModel()
-                    {
-
-                        Name = App.Description,
-                        Icon = App.IconFile,
-                        Values = item.Values,
-                    });
-                }
-
-                ChartData = chartData;
-
-            });
-
-        }
-
-        /// <summary>
-        /// 加载年份数据
-        /// </summary>
-        private void LoadYearData()
-        {
-            DataMaximum = 0;
-            Task.Run(() =>
-            {
-                var list = data.GetAppYearData(App.ID, YearDate);
-
-                var chartData = new List<ChartsDataModel>();
-
-                string[] names = new string[12];
-                for (int i = 0; i < 12; i++)
-                {
-                    names[i] = (i + 1) + "月";
-                }
-
-                foreach (var item in list)
-                {
-
-                    chartData.Add(new ChartsDataModel()
-                    {
-                        Name = App.Description,
-                        Icon = App.IconFile,
-                        Values = item.Values,
-                        ColumnNames = names
-                    });
-                }
-
-                ChartData = chartData;
-
-            });
-        }
-        #endregion
     }
 }

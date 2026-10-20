@@ -1,4 +1,4 @@
-﻿using Core.Models;
+using Core.Models;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -12,8 +12,17 @@ using UI.Controls.Select;
 
 namespace UI.Models
 {
-    public class DetailPageModel : UINotifyPropertyChanged
+    public class DetailPageModel : ModelBase
     {
+
+        private List<TimelineSessionItem> usageTimeline = new List<TimelineSessionItem>();
+        public List<TimelineSessionItem> UsageTimeline { get { return usageTimeline; } set { usageTimeline = value; OnPropertyChanged(); } }
+        private List<AppUsageSessionRow> usageSessions = new List<AppUsageSessionRow>();
+        public List<AppUsageSessionRow> UsageSessions { get { return usageSessions; } set { usageSessions = value; OnPropertyChanged(); } }
+        private string usageSummary;
+        public string UsageSummary { get { return usageSummary; } set { usageSummary = value; OnPropertyChanged(); } }
+        private string usageEmptyMessage;
+        public string UsageEmptyMessage { get { return usageEmptyMessage; } set { usageEmptyMessage = value; OnPropertyChanged(); } }
 
         private List<ChartsDataModel> Data_;
         /// <summary>
@@ -172,5 +181,11 @@ namespace UI.Models
         /// 应用右键菜单
         /// </summary>
         public ContextMenu AppContextMenu { get { return AppContextMenu_; } set { AppContextMenu_ = value; OnPropertyChanged(); } }
+    }
+    public class AppUsageSessionRow
+    {
+        public string DateLabel { get; set; }
+        public string TimeRange { get; set; }
+        public string DurationLabel { get; set; }
     }
 }

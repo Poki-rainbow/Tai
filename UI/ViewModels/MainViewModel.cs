@@ -1,4 +1,4 @@
-﻿using Core.Servicers.Interfaces;
+using Core.Servicers.Interfaces;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -20,7 +20,7 @@ namespace UI.ViewModels
         public Command OnSelectedCommand { get; set; }
         public Command GotoPageCommand { get; set; }
 
-        private string[] pages = { nameof(IndexPage), nameof(ChartPage), nameof(DataPage), nameof(CategoryPage) };
+        private string[] pages = { nameof(IndexPage), nameof(TimelinePage), nameof(ChartPage), nameof(DataPage), nameof(CategoryPage) };
         public MainViewModel(
             IServiceProvider serviceProvider,
             IAppConfig appConfig,
@@ -93,10 +93,19 @@ namespace UI.ViewModels
             });
             Items.Add(new Controls.Navigation.Models.NavigationItemModel()
             {
+                UnSelectedIcon = Controls.Base.IconTypes.History,
+                SelectedIcon = IconTypes.SetHistoryStatus,
+                Title = "时间轴",
+                ID = 1,
+                Uri = nameof(TimelinePage),
+
+            });
+            Items.Add(new Controls.Navigation.Models.NavigationItemModel()
+            {
                 UnSelectedIcon = Controls.Base.IconTypes.ZeroBars,
                 SelectedIcon = IconTypes.FourBars,
                 Title = "统计",
-                ID = 1,
+                ID = 2,
                 Uri = nameof(ChartPage),
 
             });
@@ -106,7 +115,7 @@ namespace UI.ViewModels
                 SelectedIcon = IconTypes.CalendarSolid,
                 //Icon = Controls.Base.IconTypes.BIDashboard,
                 Title = "详细",
-                ID = 2,
+                ID = 3,
                 Uri = nameof(DataPage),
 
             });
@@ -115,7 +124,7 @@ namespace UI.ViewModels
                 UnSelectedIcon = Controls.Base.IconTypes.EndPoint,
                 SelectedIcon = IconTypes.EndPointSolid,
                 Title = "分类",
-                ID = 3,
+                ID = 4,
                 Uri = nameof(CategoryPage),
 
             });

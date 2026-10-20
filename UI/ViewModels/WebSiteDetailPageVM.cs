@@ -1,4 +1,4 @@
-﻿using Core.Librarys;
+using Core.Librarys;
 using Core.Models.Db;
 using Core.Servicers.Instances;
 using Core.Servicers.Interfaces;
@@ -97,10 +97,10 @@ namespace UI.ViewModels
 
             WeekOptions = weekOptions;
             SelectedWeek = weekOptions[0];
-            MonthDate = DateTime.Now;
-            TabbarSelectedIndex = 0;
-            YearDate = DateTime.Now;
-            ChartDate = DateTime.Now;
+            MonthDate = SharedDateSelection.Date;
+            TabbarSelectedIndex = SharedDateSelection.Period;
+            YearDate = SharedDateSelection.Date;
+            ChartDate = SharedDateSelection.Date;
 
             Load();
             CreateContextMenu();
@@ -267,7 +267,8 @@ namespace UI.ViewModels
 
         private void WebSiteDetailPageVM_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
-            string[] updateNames = { nameof(TabbarSelectedIndex), nameof(ChartDate), nameof(SelectedWeek), nameof(MonthDate), nameof(YearDate) };
+            if (SharedDateSelection.IsApplying) return;
+            string[] updateNames = { nameof(TabbarSelectedIndex), nameof(ChartDate), nameof(WeekDate), nameof(MonthDate), nameof(YearDate) };
             if (updateNames.Contains(e.PropertyName))
             {
                 LoadData();
@@ -285,8 +286,8 @@ namespace UI.ViewModels
         {
             Task.Run(() =>
             {
-                var startDate = DateTime.Now;
-                var endDate = DateTime.Now;
+                var startDate = SharedDateSelection.Date;
+                var endDate = SharedDateSelection.Date;
                 string[] colNames = { };
                 NameIndexStart = 0;
                 if (TabbarSelectedIndex == 0)
@@ -297,7 +298,7 @@ namespace UI.ViewModels
                 else if (TabbarSelectedIndex == 1)
                 {
                     //  按周
-                    var weekDateArr = SelectedWeek.Name == "本周" ? Time.GetThisWeekDate() : Time.GetLastWeekDate();
+                    var weekDateArr = SharedDateSelection.WeekRange(WeekDate);
                     WeekDateStr = weekDateArr[0].ToString("yyyy年MM月dd日") + " 到 " + weekDateArr[1].ToString("yyyy年MM月dd日");
                     startDate = weekDateArr[0];
                     endDate = weekDateArr[1];

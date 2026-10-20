@@ -1,4 +1,4 @@
-﻿using Core.Models.Db;
+using Core.Models.Db;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -11,7 +11,7 @@ using UI.Controls.Select;
 
 namespace UI.Models
 {
-    public class WebSiteDetailPageModel : UINotifyPropertyChanged
+    public class WebSiteDetailPageModel : ModelBase
     {
         public WebSiteModel WebSite_;
         /// <summary>

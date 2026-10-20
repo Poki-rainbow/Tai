@@ -1,4 +1,4 @@
-﻿using Core.Librarys;
+using Core.Librarys;
 using Core.Models;
 using System;
 using System.Collections.Generic;
@@ -101,6 +101,19 @@ namespace UI.Controls.Charts
             DependencyProperty.Register("ListViewBindingData",
                 typeof(IEnumerable<ChartsDataModel>),
                 typeof(Charts));
+        #endregion
+
+        #region IsShowPieLabels 饼图是否显示名称牵引线
+        public bool IsShowPieLabels
+        {
+            get { return (bool)GetValue(IsShowPieLabelsProperty); }
+            set { SetValue(IsShowPieLabelsProperty, value); }
+        }
+        public static readonly DependencyProperty IsShowPieLabelsProperty =
+            DependencyProperty.Register("IsShowPieLabels",
+                typeof(bool),
+                typeof(Charts),
+                new PropertyMetadata(false));
         #endregion
         #region LoadingPlaceholderCount 加载中时占位显示条数
         /// <summary>
@@ -1454,11 +1467,17 @@ namespace UI.Controls.Charts
                 return;
             }
             _commonCanvas.Children.Clear();
+            if (Data == null || !Data.Any())
+            {
+                isRendering = false;
+                return;
+            }
             var item = new ChartsItemTypePie();
             item.Width = _commonCanvas.ActualWidth;
             item.Height = _commonCanvas.ActualHeight;
             item.HorizontalAlignment = HorizontalAlignment.Left;
             item.VerticalAlignment = VerticalAlignment.Top;
+            item.ShowLabels = IsShowPieLabels;
             item.Data = Data.OrderBy(m => m.Value).ToList();
             _commonCanvas.Children.Add(item);
 

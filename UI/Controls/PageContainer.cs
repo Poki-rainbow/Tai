@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -251,6 +251,7 @@ namespace UI.Controls
 
                 if (page != null)
                 {
+                    SharedDateSelection.Activate(page.Instance.DataContext as ModelBase);
                     Content = page.Instance;
 
                     //  加入缓存

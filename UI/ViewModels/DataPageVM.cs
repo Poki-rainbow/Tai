@@ -1,4 +1,4 @@
-﻿using Core.Librarys;
+using Core.Librarys;
 using Core.Librarys.Image;
 using Core.Models;
 using Core.Servicers.Interfaces;
@@ -51,15 +51,15 @@ namespace UI.ViewModels
         }
         private void Init()
         {
-            //LoadData(DateTime.Now.Date);
+            DayDate = WeekDate = MonthDate = YearDate = SharedDateSelection.Date;
             PropertyChanged += DataPageVM_PropertyChanged;
 
             TabbarData = new System.Collections.ObjectModel.ObservableCollection<string>()
             {
-                "按天","按月","按年"
+                "按天","按周","按月","按年"
             };
 
-            TabbarSelectedIndex = 0;
+            TabbarSelectedIndex = SharedDateSelection.Period;
 
             AppContextMenu = appContextMenuServicer.GetContextMenu();
         }
@@ -86,10 +86,15 @@ namespace UI.ViewModels
 
         private void DataPageVM_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
+            if (SharedDateSelection.IsApplying) return;
 
             if (e.PropertyName == nameof(DayDate))
             {
                 LoadData(DayDate);
+            }
+            else if (e.PropertyName == nameof(WeekDate))
+            {
+                LoadData(WeekDate);
             }
             else if (e.PropertyName == nameof(MonthDate))
             {
@@ -111,24 +116,34 @@ namespace UI.ViewModels
                 }
                 else if (TabbarSelectedIndex == 1)
                 {
+                    if (WeekDate == DateTime.MinValue)
+                    {
+                        WeekDate = SharedDateSelection.Date;
+                    }
+                }
+                else if (TabbarSelectedIndex == 2)
+                {
                     if (MonthDate == DateTime.MinValue)
                     {
                         MonthDate = new DateTime(DateTime.Now.Year, DateTime.Now.Month, 1);
                     }
                 }
-                else if (TabbarSelectedIndex == 2)
+                else if (TabbarSelectedIndex == 3)
                 {
                     if (YearDate == DateTime.MinValue)
                     {
                         YearDate = new DateTime(DateTime.Now.Year, DateTime.Now.Month, 1);
                     }
                 }
+                var dates = new[] { DayDate, WeekDate, MonthDate, YearDate };
+                LoadData(dates[TabbarSelectedIndex]);
             }
             else if (e.PropertyName == nameof(ShowType))
             {
                 LoadData(DayDate, 0);
-                LoadData(MonthDate, 1);
-                LoadData(YearDate, 2);
+                LoadData(WeekDate, 1);
+                LoadData(MonthDate, 2);
+                LoadData(YearDate, 3);
                 if (ShowType.Id == 0)
                 {
                     AppContextMenu = appContextMenuServicer.GetContextMenu();
@@ -157,6 +172,13 @@ namespace UI.ViewModels
 
                 if (dataType_ == 1)
                 {
+                    int daysFromMonday = ((int)date.DayOfWeek + 6) % 7;
+                    dateStart = date.Date.AddDays(-daysFromMonday);
+                    dateEnd = dateStart.AddDays(7).AddSeconds(-1);
+                    WeekDateStr = dateStart.ToString("yyyy年MM月dd日") + " 到 " + dateEnd.ToString("yyyy年MM月dd日");
+                }
+                else if (dataType_ == 2)
+                {
                     dateStart = new DateTime(date.Year, date.Month, 1);
                     dateEnd = new DateTime(date.Year, date.Month, DateTime.DaysInMonth(date.Year, date.Month));
                 }
@@ -165,7 +187,7 @@ namespace UI.ViewModels
                     dateStart = new DateTime(date.Year, date.Month, date.Day, 0, 0, 0);
                     dateEnd = new DateTime(date.Year, date.Month, date.Day, 23, 59, 59);
                 }
-                else if (dataType_ == 2)
+                else if (dataType_ == 3)
                 {
                     dateStart = new DateTime(date.Year, 1, 1, 0, 0, 0);
                     dateEnd = new DateTime(date.Year, 12, DateTime.DaysInMonth(date.Year, 12), 23, 59, 59);
@@ -189,6 +211,10 @@ namespace UI.ViewModels
                     Data = chartData;
                 }
                 else if (dataType_ == 1)
+                {
+                    WeekData = chartData;
+                }
+                else if (dataType_ == 2)
                 {
                     MonthData = chartData;
                 }

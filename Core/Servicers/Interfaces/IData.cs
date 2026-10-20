@@ -1,4 +1,4 @@
-﻿using Core.Models;
+using Core.Models;
 using Core.Models.Data;
 using System;
 using System.Collections.Generic;
@@ -18,6 +18,16 @@ namespace Core.Servicers.Interfaces
         /// <param name="duration_">时长（秒）</param>
         /// <param name="startDateTime_">记录开始时间</param>
         void UpdateAppDuration(string processName_, int duration_, DateTime startDateTime_);
+
+        /// <summary>
+        /// 获取与指定日期范围相交的精确应用使用会话。
+        /// </summary>
+        List<AppSessionModel> GetAppSessions(DateTime start, DateTime end);
+
+        /// <summary>
+        /// 获取每个应用最后一次出现在前台的时间。
+        /// </summary>
+        Dictionary<int, DateTime> GetAppLastUsedTimes();
 
         /// <summary>
         /// 获取今天的数据

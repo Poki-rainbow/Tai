@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -46,6 +46,16 @@ namespace UI.Models
             set { Data_ = value; OnPropertyChanged(); }
         }
 
+        private List<ChartsDataModel> WeekData_;
+        /// <summary>
+        /// WeekData
+        /// </summary>
+        public List<ChartsDataModel> WeekData
+        {
+            get { return WeekData_; }
+            set { WeekData_ = value; OnPropertyChanged(); }
+        }
+
         private List<ChartsDataModel> MonthData_;
         /// <summary>
         ///  MonthData
@@ -74,6 +84,16 @@ namespace UI.Models
         {
             get { return DayDate_; }
             set { DayDate_ = value; OnPropertyChanged(); }
+        }
+
+        private string WeekDateStr_;
+        /// <summary>
+        /// 当前周日期范围
+        /// </summary>
+        public string WeekDateStr
+        {
+            get { return WeekDateStr_; }
+            set { WeekDateStr_ = value; OnPropertyChanged(); }
         }
 
         private DateTime MonthDate_;

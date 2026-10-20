@@ -1,4 +1,4 @@
-﻿using Core.Librarys.SQLite;
+using Core.Librarys.SQLite;
 using Core.Models;
 using Core.Servicers.Interfaces;
 using System;
@@ -20,6 +20,28 @@ namespace Core.Servicers.Instances
 {
     public class Data : IData
     {
+        // 时间轴只用于展示连续的前台使用，过滤极短闪切并合并短暂打断，
+        // 不影响 DailyLog / HoursLog 中的完整统计时长。
+        private const int TimelineSessionMinimumSeconds = 2;
+        private const int TimelineSessionMergeGapSeconds = 2;
+
+        public sealed class AppLastUsedRow
+        {
+            public int AppModelID { get; set; }
+            public DateTime LastUsedTime { get; set; }
+        }
+
+        // 只映射会话表实际存储的列。AppSessionModel 还包含展示用的应用字段，
+        // 用于此查询会导致 SQLite 在解析不存在的列时抛出 NoMem 错误。
+        public sealed class AppSessionStorageRow
+        {
+            public int ID { get; set; }
+            public int AppModelID { get; set; }
+            public DateTime StartTime { get; set; }
+            public DateTime EndTime { get; set; }
+            public int Duration { get; set; }
+        }
+
         private readonly IAppData _appData;
         private readonly IDatabase _database;
         private readonly object setLock = new object();
@@ -27,6 +49,28 @@ namespace Core.Servicers.Instances
         {
             _appData = appData_;
             _database = database_;
+            EnsureAppSessionTable();
+        }
+
+        private void EnsureAppSessionTable()
+        {
+            try
+            {
+                using (var db = _database.GetWriterContext())
+                {
+                    db.Database.ExecuteSqlCommand("CREATE TABLE IF NOT EXISTS AppSessionModels (ID INTEGER PRIMARY KEY AUTOINCREMENT, AppModelID INTEGER NOT NULL, StartTime datetime NOT NULL, EndTime datetime NOT NULL, Duration int NOT NULL DEFAULT 0)");
+                    db.Database.ExecuteSqlCommand("CREATE INDEX IF NOT EXISTS IX_AppSessionModels_StartTime ON AppSessionModels(StartTime)");
+                    db.Database.ExecuteSqlCommand("CREATE INDEX IF NOT EXISTS IX_AppSessionModels_AppModelID ON AppSessionModels(AppModelID)");
+                }
+            }
+            catch (Exception e)
+            {
+                Logger.Error("EnsureAppSessionTable error: " + e);
+            }
+            finally
+            {
+                _database.CloseWriter();
+            }
         }
 
         public void UpdateAppDuration(string process_, int duration_, DateTime startTime_)
@@ -115,6 +159,30 @@ namespace Core.Servicers.Instances
                         return;
                     }
 
+                    if (duration_ >= TimelineSessionMinimumSeconds)
+                    {
+                        DateTime sessionEndTime = startTime_.AddSeconds(duration_);
+                        var previousSession = db.Database.SqlQuery<AppSessionStorageRow>(
+                            "SELECT ID, AppModelID, StartTime, EndTime, Duration FROM AppSessionModels WHERE AppModelID = @p0 ORDER BY EndTime DESC LIMIT 1",
+                            app.ID).FirstOrDefault();
+                        TimeSpan gap = previousSession == null
+                            ? TimeSpan.MaxValue
+                            : startTime_ - previousSession.EndTime;
+
+                        if (previousSession != null && gap >= TimeSpan.Zero && gap.TotalSeconds <= TimelineSessionMergeGapSeconds)
+                        {
+                            db.Database.ExecuteSqlCommand(
+                                "UPDATE AppSessionModels SET EndTime = @p0, Duration = @p1 WHERE ID = @p2",
+                                sessionEndTime, previousSession.Duration + duration_, previousSession.ID);
+                        }
+                        else
+                        {
+                            db.Database.ExecuteSqlCommand(
+                                "INSERT INTO AppSessionModels (AppModelID, StartTime, EndTime, Duration) VALUES (@p0, @p1, @p2, @p3)",
+                                app.ID, startTime_, sessionEndTime, duration_);
+                        }
+                    }
+
                     //  更新app累计总时长
                     app.TotalTime += duration_;
 
@@ -166,7 +234,7 @@ namespace Core.Servicers.Instances
             }
             catch (Exception e)
             {
-                Logger.Error($"UpdateAppDuration error!Process:{process_},Duration:{duration_},StartDateTime:{startTime_}.\r\nError:\r\n{e.Message}");
+                Logger.Error($"UpdateAppDuration error!Process:{process_},Duration:{duration_},StartDateTime:{startTime_}.\r\nError:\r\n{e}");
             }
             finally
             {
@@ -181,6 +249,52 @@ namespace Core.Servicers.Instances
                 var today = DateTime.Now.Date;
                 var res = db.DailyLog.Where(m => m.Date == today && m.AppModelID != 0);
                 return res.ToList();
+            }
+        }
+
+        public List<AppSessionModel> GetAppSessions(DateTime start, DateTime end)
+        {
+            DateTime startTime = start.Date;
+            DateTime endTime = end.Date.AddDays(1);
+            try
+            {
+                using (var db = _database.GetReaderContext())
+                {
+                    const string sql = @"SELECT s.ID, s.AppModelID, s.StartTime, s.EndTime, s.Duration,
+                                                a.Name AS AppName, a.Alias AS AppAlias,
+                                                a.Description AS AppDescription, a.IconFile AS IconFile
+                                         FROM AppSessionModels s
+                                         LEFT JOIN AppModels a ON a.ID = s.AppModelID
+                                         WHERE s.EndTime > @p0 AND s.StartTime < @p1
+                                         ORDER BY s.StartTime";
+                    return db.Database.SqlQuery<AppSessionModel>(sql, startTime, endTime).ToList();
+                }
+            }
+            catch (Exception e)
+            {
+                Logger.Error("GetAppSessions error: " + e);
+                return new List<AppSessionModel>();
+            }
+        }
+
+        public Dictionary<int, DateTime> GetAppLastUsedTimes()
+        {
+            try
+            {
+                using (var db = _database.GetReaderContext())
+                {
+                    const string sql = @"SELECT AppModelID, MAX(EndTime) AS LastUsedTime
+                                         FROM AppSessionModels
+                                         GROUP BY AppModelID";
+                    return db.Database.SqlQuery<AppLastUsedRow>(sql)
+                        .ToList()
+                        .ToDictionary(m => m.AppModelID, m => m.LastUsedTime);
+                }
+            }
+            catch (Exception e)
+            {
+                Logger.Error("GetAppLastUsedTimes error: " + e);
+                return new Dictionary<int, DateTime>();
             }
         }
 
@@ -643,6 +757,7 @@ namespace Core.Servicers.Instances
                 db.Database.ExecuteSqlCommand("delete from DailyLogModels  where Date>='" + start.Date.ToString("yyyy-MM-01 00:00:00") + "' and Date<= '" + end.Date.ToString("yyyy-MM-dd 23:59:59") + "'");
 
                 db.Database.ExecuteSqlCommand("delete from HoursLogModels  where DataTime>='" + start.Date.ToString("yyyy-MM-01 00:00:00") + "' and DataTime<= '" + end.Date.ToString("yyyy-MM-dd 23:59:59") + "'");
+                db.Database.ExecuteSqlCommand("delete from AppSessionModels where StartTime>='" + start.Date.ToString("yyyy-MM-01 00:00:00") + "' and StartTime<= '" + end.Date.ToString("yyyy-MM-dd 23:59:59") + "'");
             }
         }
 
@@ -803,6 +918,7 @@ namespace Core.Servicers.Instances
             {
                 db.Database.ExecuteSqlCommand("delete from DailyLogModels  where AppModelID = " + appID_);
                 db.Database.ExecuteSqlCommand("delete from HoursLogModels  where AppModelID = " + appID_);
+                db.Database.ExecuteSqlCommand("delete from AppSessionModels where AppModelID = " + appID_);
                 db.Database.ExecuteSqlCommand("update AppModels set TotalTime = 0  where ID = " + appID_);
             }
         }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -129,6 +129,7 @@ namespace UI.Models
         /// 雷达图数据
         /// </summary>
         public List<ChartsDataModel> RadarData { get { return RadarData_; } set { RadarData_ = value; OnPropertyChanged(); } }
+
         private bool IsChartStack_ = true;
         /// <summary>
         /// 是否以堆叠形式展示
