@@ -46,14 +46,47 @@ namespace Core.Servicers.Instances
         private static IntPtr hookMouseID = IntPtr.Zero;
         private IntPtr mouseHook;
 
+        private static readonly int[] IdleMinutesOptions = { 3, 5, 10, 15, 30 };
+        private const int WM_LBUTTONDOWN = 0x0201;
+        private readonly IAppConfig _appConfig;
+        private bool _isSessionLocked;
+        private bool _isSuspended;
         private int emptyPointNum = 0;
-        public Sleepdiscover()
+        public Sleepdiscover(IAppConfig appConfig)
         {
+            _appConfig = appConfig;
             SystemEvents.PowerModeChanged += new PowerModeChangedEventHandler(OnPowerModeChanged);
             SystemEvents.SessionSwitch += SystemEvents_SessionSwitch;
+            if (_appConfig != null)
+            {
+                _appConfig.ConfigChanged += AppConfig_ConfigChanged;
+            }
 
             keyboardProc = HookCallback;
             mouseProc = HookMouseCallback;
+        }
+
+        private int GetIdleMinutes()
+        {
+            var cfg = _appConfig?.GetConfig();
+            int index = cfg?.Behavior?.SleepIdleMinutesOption ?? 1;
+            if (index < 0 || index >= IdleMinutesOptions.Length)
+            {
+                index = 1;
+            }
+            return IdleMinutesOptions[index];
+        }
+
+        private void AppConfig_ConfigChanged(Models.Config.ConfigModel oldConfig, Models.Config.ConfigModel newConfig)
+        {
+            if (timer != null && status == SleepStatus.Wake)
+            {
+                var nextInterval = TimeSpan.FromMinutes(GetIdleMinutes());
+                if (timer.Interval != nextInterval)
+                {
+                    timer.Interval = nextInterval;
+                }
+            }
         }
 
         public void Start()
@@ -64,21 +97,33 @@ namespace Core.Servicers.Instances
             playSoundStartTime = DateTime.MinValue;
             pressKeyboardLastTime = DateTime.Now;
 
-            //  设置键盘钩子
-            Win32API.SetKeyboardHook(keyboardProc);
+            //  设置键盘钩子（避免反复暂停/恢复时重复安装）
+            if (hookKeyboardID == IntPtr.Zero)
+            {
+                hookKeyboardID = Win32API.SetKeyboardHook(keyboardProc);
+            }
         }
 
         public void Stop()
         {
             StopTimer();
+            if (hookKeyboardID != IntPtr.Zero)
+            {
+                Win32API.UnhookWindowsHookEx(hookKeyboardID);
+                hookKeyboardID = IntPtr.Zero;
+            }
+            if (mouseHook != IntPtr.Zero)
+            {
+                Win32API.UnhookWindowsHookEx(mouseHook);
+                mouseHook = IntPtr.Zero;
+            }
         }
 
         private void StartTimer()
         {
             StopTimer();
             timer = new DispatcherTimer();
-            //timer.Interval = new TimeSpan(0, 0, 10);
-            timer.Interval = new TimeSpan(0, 5, 0);
+            timer.Interval = TimeSpan.FromMinutes(GetIdleMinutes());
             timer.Tick += Timer_Tick;
             timer.Start();
         }
@@ -94,13 +139,26 @@ namespace Core.Servicers.Instances
 
         private void SystemEvents_SessionSwitch(object sender, SessionSwitchEventArgs e)
         {
-            if (e.Reason == SessionSwitchReason.RemoteDisconnect || e.Reason == SessionSwitchReason.ConsoleDisconnect)
+            if (e.Reason == SessionSwitchReason.SessionLock ||
+                e.Reason == SessionSwitchReason.RemoteDisconnect ||
+                e.Reason == SessionSwitchReason.ConsoleDisconnect)
             {
-                //  与这台设备远程桌面连接断开
+                _isSessionLocked = true;
                 if (status == SleepStatus.Wake)
                 {
-                    Logger.Warn("与这台设备远程桌面连接断开");
+                    Logger.Info($"会话锁定或断开（{e.Reason}），立即暂停统计");
                     Sleep();
+                }
+            }
+            else if (e.Reason == SessionSwitchReason.SessionUnlock ||
+                e.Reason == SessionSwitchReason.RemoteConnect ||
+                e.Reason == SessionSwitchReason.ConsoleConnect)
+            {
+                _isSessionLocked = false;
+                if (status == SleepStatus.Sleep && !_isSuspended)
+                {
+                    Logger.Info($"会话解锁或重连（{e.Reason}），恢复统计");
+                    Wake();
                 }
             }
         }
@@ -110,7 +168,7 @@ namespace Core.Servicers.Instances
 
             if (nCode >= 0)
             {
-                if (wParam == (IntPtr)Win32API.WM_LBUTTONDBLCLK || wParam == (IntPtr)Win32API.WM_WHEEL)
+                if (wParam == (IntPtr)WM_LBUTTONDOWN || wParam == (IntPtr)Win32API.WM_LBUTTONDBLCLK || wParam == (IntPtr)Win32API.WM_WHEEL)
                 {
                     Logger.Info("鼠标唤醒");
 
@@ -147,6 +205,7 @@ namespace Core.Servicers.Instances
             {
                 case PowerModes.Suspend:
                     //  电脑休眠
+                    _isSuspended = true;
                     if (status == SleepStatus.Wake)
                     {
                         Logger.Info("设备已休眠");
@@ -155,8 +214,9 @@ namespace Core.Servicers.Instances
                     }
                     break;
                 case PowerModes.Resume:
-                    //  电脑恢复
-                    if (status == SleepStatus.Sleep)
+                    //  电脑恢复（若仍处于锁屏态则等待解锁后再恢复统计）
+                    _isSuspended = false;
+                    if (status == SleepStatus.Sleep && !_isSessionLocked)
                     {
                         Logger.Info("设备已恢复");
 
@@ -249,9 +309,6 @@ namespace Core.Servicers.Instances
                 return;
             }
 
-            //  卸载事件
-            SystemEvents.SessionSwitch -= SystemEvents_SessionSwitch;
-
             //  停止离开检测计时器
             StopTimer();
 
@@ -272,9 +329,6 @@ namespace Core.Servicers.Instances
             }
             try
             {
-                //  注册事件
-                SystemEvents.SessionSwitch += SystemEvents_SessionSwitch;
-
                 status = SleepStatus.Wake;
 
                 //  卸载鼠标钩子
@@ -378,7 +432,7 @@ namespace Core.Servicers.Instances
 #if DEBUG
             return timeSpan.TotalSeconds >= 10;
 #endif
-            return timeSpan.TotalMinutes >= 10;
+            return timeSpan.TotalMinutes >= GetIdleMinutes();
         }
     }
 }

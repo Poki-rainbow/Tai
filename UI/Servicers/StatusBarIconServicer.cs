@@ -21,6 +21,9 @@ namespace UI.Servicers
         private System.Windows.Forms.NotifyIcon _statusBarIcon;
         //  状态栏图标菜单
         private ContextMenu _contextMenu;
+        private MenuItem _pauseMenuItem;
+        private DateTime _lastTooltipUpdateTime = DateTime.MinValue;
+        private int _tooltipVersion;
 
         /// <summary>
         /// 图标类型
@@ -42,13 +45,17 @@ namespace UI.Servicers
         private readonly MainViewModel _mainVM;
         private readonly IAppConfig _appConfig;
         private readonly IUIServicer _uIServicer;
+        private readonly IMain _main;
+        private readonly IData _data;
         private MainWindow _mainWindow;
         public StatusBarIconServicer(
             IAppObserver appObserver_,
             IThemeServicer themeServicer_,
             IAppConfig appConfig_,
             MainViewModel mainVM_,
-            IUIServicer uIServicer_
+            IUIServicer uIServicer_,
+            IMain main_,
+            IData data_
             )
         {
             _appObserver = appObserver_;
@@ -56,6 +63,8 @@ namespace UI.Servicers
             _appConfig = appConfig_;
             _mainVM = mainVM_;
             _uIServicer = uIServicer_;
+            _main = main_;
+            _data = data_;
         }
         public void Init()
         {
@@ -70,8 +79,10 @@ namespace UI.Servicers
 
             WatchStateAsync();
 
-            _appObserver.OnAppActiveChanged += _appObserver_OnAppActiveChanged; ;
+            _appObserver.OnAppActiveChanged += _appObserver_OnAppActiveChanged;
             _themeServicer.OnThemeChanged += _themeServicer_OnThemeChanged;
+            _main.OnPauseStateChanged += _main_OnPauseStateChanged;
+            _main.OnUpdateTime += _main_OnUpdateTime;
             Application.Current.DispatcherUnhandledException += Current_DispatcherUnhandledException;
         }
 
@@ -107,14 +118,93 @@ namespace UI.Servicers
             };
             var mainWindowMenuItem = new MenuItem();
             mainWindowMenuItem.Header = "主界面";
-            mainWindowMenuItem.Click += MainWindowMenuItem_Click; ;
+            mainWindowMenuItem.Click += MainWindowMenuItem_Click;
+
+            _pauseMenuItem = new MenuItem();
+            _pauseMenuItem.Header = "暂停统计";
+            _pauseMenuItem.Click += PauseMenuItem_Click;
+
             var exitMenuItem = new MenuItem();
             exitMenuItem.Header = "退出";
             exitMenuItem.Click += ExitMenuItem_Click;
 
             _contextMenu.Items.Add(mainWindowMenuItem);
+            _contextMenu.Items.Add(_pauseMenuItem);
             _contextMenu.Items.Add(exitMenuItem);
 
+        }
+
+        private void PauseMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            if (_main.IsPaused)
+            {
+                _main.Resume();
+            }
+            else
+            {
+                _main.Pause();
+            }
+        }
+
+        private void _main_OnPauseStateChanged(object sender, EventArgs e)
+        {
+            Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() =>
+            {
+                UpdateStatusIndicator(true);
+            }));
+        }
+
+        private void _main_OnUpdateTime(object sender, EventArgs e)
+        {
+            if (AppState.IsLoading) return;
+            if ((DateTime.Now - _lastTooltipUpdateTime).TotalSeconds < 30) return;
+            UpdateStatusIndicator(false);
+        }
+
+        private void UpdateStatusIndicator(bool updateIconAndMenu)
+        {
+            if (_statusBarIcon == null || AppState.IsLoading) return;
+
+            bool isPaused = _main.IsPaused;
+            if (updateIconAndMenu)
+            {
+                if (_pauseMenuItem != null)
+                {
+                    _pauseMenuItem.Header = isPaused ? "恢复统计" : "暂停统计";
+                }
+                SetIcon(isPaused ? IconType.Busy : IconType.Normal);
+            }
+
+            _lastTooltipUpdateTime = DateTime.Now;
+            int version = System.Threading.Interlocked.Increment(ref _tooltipVersion);
+            Task.Run(() =>
+            {
+                string todayText = null;
+                try
+                {
+                    int todaySeconds = _data.GetTodaylogList().Sum(m => m.Time);
+                    todayText = Time.ToString(todaySeconds);
+                }
+                catch { }
+
+                Application.Current?.Dispatcher?.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+                {
+                    if (version != _tooltipVersion || _statusBarIcon == null || AppState.IsLoading) return;
+                    bool currentPaused = _main.IsPaused;
+                    string tip = string.IsNullOrEmpty(todayText)
+                        ? (currentPaused ? "Tai · 已暂停" : "Tai · 统计中")
+                        : (currentPaused ? $"Tai · 已暂停（今日 {todayText}）" : $"Tai · 统计中（今日 {todayText}）");
+                    if (tip.Length > 63)
+                    {
+                        tip = tip.Substring(0, 63);
+                    }
+                    try
+                    {
+                        _statusBarIcon.Text = tip;
+                    }
+                    catch { }
+                }));
+            });
         }
 
         /// <summary>
@@ -126,11 +216,12 @@ namespace UI.Servicers
             {
                 while (AppState.IsLoading)
                 {
-                    _statusBarIcon.Text = $"[{AppState.ProcessValue}%] Tai [{AppState.ActionText}]";
+                    string loadingText = $"[{AppState.ProcessValue}%] Tai [{AppState.ActionText}]";
+                    _statusBarIcon.Text = loadingText.Length > 63 ? loadingText.Substring(0, 63) : loadingText;
+                    System.Threading.Thread.Sleep(200);
                 }
-                _statusBarIcon.Text = "Tai!";
-                SetIcon();
             });
+            UpdateStatusIndicator(true);
         }
 
         /// <summary>
@@ -201,8 +292,15 @@ namespace UI.Servicers
         {
             _statusBarIcon.Visible = false;
 
-            Logger.Save(true);
-            Application.Current.Shutdown();
+            try
+            {
+                _main.Exit();
+            }
+            finally
+            {
+                Logger.Save(true);
+                Application.Current.Shutdown();
+            }
         }
         private void ExitMenuItem_Click(object sender, RoutedEventArgs e)
         {

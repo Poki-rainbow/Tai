@@ -6,10 +6,10 @@
         xmlns:local="clr-namespace:UI"
         mc:Ignorable="d"
         xmlns:ui="clr-namespace:UI.Controls.Window"
-        Title="Tai" Height="585" Width="815" MinHeight="585" MinWidth="814"
+        Title="Tai" Height="640" Width="960" MinHeight="585" MinWidth="860"
                   xmlns:control="clr-namespace:UI.Controls"
+                  xmlns:base="clr-namespace:UI.Controls.Base"
                   xmlns:i="http://schemas.microsoft.com/expression/2010/interactivity"
-                  xmlns:Navigation="clr-namespace:UI.Controls.Navigation"
                   x:Name="Window"
                   PageContainer="{Binding PageContainer}"
                   Icon="/Resources/Icons/tai32.ico"
@@ -17,39 +17,110 @@
                   ToastContent="{Binding ToastContent,Mode=TwoWay}"
                   ToastIcon="{Binding ToastIcon}"
                   ToastType="{Binding ToastType}"
-                  
                   >
-    <!--主要功能-->
-    <Grid >
-        
+    <!--左侧现代竖向导航 + 右侧全高浅色内容区-->
+    <Grid Margin="0,32,0,0">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="auto"/>
+            <ColumnDefinition Width="156"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
-        <Navigation:Navigation x:Name="Navigation" Margin="0,32,0,0" Data="{Binding Items,Mode=TwoWay}" Width="80" WindowWidth="{Binding ElementName=Window,Path=ActualWidth}" IsShowNavigation="{Binding IsShowNavigation,Mode=TwoWay}" SelectedItem="{Binding NavSelectedItem,Mode=TwoWay}">
-            <i:Interaction.Triggers>
-                <i:EventTrigger EventName="OnSelected">
-                    <i:InvokeCommandAction Command="{Binding OnSelectedCommand}" CommandParameter="{Binding ElementName=Navigation}"/>
-                </i:EventTrigger>
-                <i:EventTrigger EventName="OnMouseRightButtonUP">
-                    <!--<vm:EventCommand Command="{Binding OnMouseRightButtonUPCommand}" />-->
-                </i:EventTrigger>
-            </i:Interaction.Triggers>
-            <!--<Navigation:Navigation.TopExtContent>
-                    <TextBlock Text="test"/>
-                </Navigation:Navigation.TopExtContent>-->
-            <Navigation:Navigation.BottomExtContent>
-                <Navigation:NavigationItem Icon="Settings" Title="设置" Uri="SettingsPage" Command="{Binding GotoPageCommand}" CommandParameter="SettingPage"/>
-            </Navigation:Navigation.BottomExtContent>
 
-        </Navigation:Navigation>
-        <Border Grid.Column="1" Background="{DynamicResource WindowContentBackground}" Margin="0,40,10,10" CornerRadius="5" BorderThickness="1,1,1,1" BorderBrush="{DynamicResource WindowContentBorder}" ClipToBounds="True">
+        <!-- 左侧竖导航 -->
+        <Border Grid.Column="0" Background="#FFFFFF" BorderBrush="{DynamicResource WindowContentBorder}" BorderThickness="0,1,1,0" Padding="12,16,12,14">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- 顶部品牌 -->
+                <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,18">
+                    <Image Source="/Resources/Icons/tai32.ico" Width="24" Height="24" VerticalAlignment="Center"/>
+                    <TextBlock Text="Tai" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource StandardTextBrush}" VerticalAlignment="Center" Margin="9,0,0,0"/>
+                </StackPanel>
+
+                <!-- 竖排导航菜单 -->
+                <ListBox Grid.Row="1" ItemsSource="{Binding Items}" SelectedItem="{Binding NavSelectedItem, Mode=TwoWay}"
+                         Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         FocusVisualStyle="{x:Null}">
+                    <i:Interaction.Triggers>
+                        <i:EventTrigger EventName="SelectionChanged">
+                            <i:InvokeCommandAction Command="{Binding OnSelectedCommand}"/>
+                        </i:EventTrigger>
+                    </i:Interaction.Triggers>
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Cursor" Value="Hand"/>
+                            <Setter Property="Margin" Value="0,2"/>
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border x:Name="ItemBg" CornerRadius="9" Padding="10,9" Background="Transparent">
+                                            <Grid>
+                                                <Border x:Name="Indicator" Width="3" Height="14" CornerRadius="2" HorizontalAlignment="Left"
+                                                        Background="{DynamicResource ThemeBrush}" Visibility="Collapsed"/>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                                                    <base:Icon x:Name="NavIcon" IconType="{Binding UnSelectedIcon}" FontSize="14" Foreground="#64748B" VerticalAlignment="Center"/>
+                                                    <TextBlock x:Name="Label" Text="{Binding Title}" FontSize="13" Foreground="#475569"
+                                                               VerticalAlignment="Center" Margin="9,0,0,0"/>
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="ItemBg" Property="Background" Value="#EEF2FF"/>
+                                                <Setter TargetName="Indicator" Property="Visibility" Value="Visible"/>
+                                                <Setter TargetName="NavIcon" Property="IconType" Value="{Binding SelectedIcon}"/>
+                                                <Setter TargetName="NavIcon" Property="Foreground" Value="#2B4ACB"/>
+                                                <Setter TargetName="Label" Property="Foreground" Value="#2B4ACB"/>
+                                                <Setter TargetName="Label" Property="FontWeight" Value="SemiBold"/>
+                                            </Trigger>
+                                            <MultiTrigger>
+                                                <MultiTrigger.Conditions>
+                                                    <Condition Property="IsMouseOver" Value="True"/>
+                                                    <Condition Property="IsSelected" Value="False"/>
+                                                </MultiTrigger.Conditions>
+                                                <Setter TargetName="ItemBg" Property="Background" Value="#F1F5F9"/>
+                                                <Setter TargetName="NavIcon" Property="Foreground" Value="#1E293B"/>
+                                                <Setter TargetName="Label" Property="Foreground" Value="#1E293B"/>
+                                            </MultiTrigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                </ListBox>
+
+                <!-- 底部：实时统计状态 + 设置（统一矢量图标，无 Emoji） -->
+                <StackPanel Grid.Row="2" Margin="0,12,0,0">
+                    <Button Command="{Binding TogglePauseCommand}" Cursor="Hand" ToolTip="点击一键暂停或恢复应用时长统计"
+                            Background="Transparent" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch" FocusVisualStyle="{x:Null}">
+                        <Border Background="{Binding PauseBadgeBg}" CornerRadius="9" Padding="10,8">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Ellipse Width="7" Height="7" Fill="{Binding PauseBadgeFg}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                <TextBlock Text="{Binding PauseStatusText}" Foreground="{Binding PauseBadgeFg}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                    </Button>
+                    <Button Command="{Binding GotoPageCommand}" CommandParameter="SettingPage" Cursor="Hand" Margin="0,8,0,0"
+                            Background="Transparent" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch" FocusVisualStyle="{x:Null}">
+                        <Border CornerRadius="9" Padding="10,8" BorderThickness="1" BorderBrush="{DynamicResource WindowContentBorder}" Background="#F8FAFC">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <base:Icon IconType="Settings" FontSize="13" Foreground="{DynamicResource DefaultTextBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <TextBlock Text="设置" FontSize="12" Foreground="{DynamicResource DefaultTextBrush}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- 右侧内容区 -->
+        <Border Grid.Column="1" Background="{DynamicResource WindowContentBackground}" BorderBrush="{DynamicResource WindowContentBorder}" BorderThickness="0,1,0,0" ClipToBounds="True">
             <control:PageContainer IndexUriList="{Binding IndexUriList}" Instance="{Binding PageContainer,Mode=TwoWay}" ServiceProvider="{Binding ServiceProvider}" Uri="{Binding Uri,Mode=TwoWay}" Title="{Binding Title}" IsShowTilteBar="{Binding IsShowTitleBar,Mode=TwoWay}"/>
         </Border>
-        <!--<Border Grid.Column="1" Background="#f9f9f9" Margin="0,40,10,10" CornerRadius="5" BorderThickness="1,1,1,1" BorderBrush="#ccc">
-            --><!--<ScrollViewer VerticalScrollBarVisibility="Auto">--><!--
-            <control:PageContainer IndexUriList="{Binding IndexUriList}" Instance="{Binding PageContainer,Mode=TwoWay}" ServiceProvider="{Binding ServiceProvider}" Uri="{Binding Uri,Mode=TwoWay}" Title="{Binding Title}" IsShowTilteBar="{Binding IsShowTitleBar,Mode=TwoWay}"/>
-            --><!--</ScrollViewer>--><!--
-        </Border>-->
     </Grid>
 </ui:DefaultWindow>

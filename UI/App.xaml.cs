@@ -1,4 +1,4 @@
-using Core;
+﻿using Core;
 using Core.Librarys;
 using Core.Librarys.SQLite;
 using Core.Servicers.Instances;
@@ -29,6 +29,7 @@ namespace UI
     public partial class App : Application
     {
         private readonly ServiceProvider serviceProvider;
+        private IMain coreMain;
         private System.Threading.Mutex mutex;
         //  保活窗口
         private HideWindow keepaliveWindow;
@@ -49,8 +50,15 @@ namespace UI
 
         protected override void OnExit(ExitEventArgs e)
         {
-            base.OnExit(e);
-            Logger.Save(true);
+            try
+            {
+                coreMain?.Exit();
+            }
+            finally
+            {
+                Logger.Save(true);
+                base.OnExit(e);
+            }
         }
         private void App_DispatcherUnhandledException(object sender, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e)
         {
@@ -163,8 +171,10 @@ namespace UI
             if (IsRuned())
             {
                 Shutdown();
+                return;
             }
 
+            coreMain = serviceProvider.GetService<IMain>();
             var main = serviceProvider.GetService<IMainServicer>();
 
             bool isSelfStart = false;

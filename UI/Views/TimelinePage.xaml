@@ -1,4 +1,4 @@
-<Page x:Class="UI.Views.TimelinePage"
+﻿<Page x:Class="UI.Views.TimelinePage"
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:select="clr-namespace:UI.Controls.Select"
@@ -9,20 +9,24 @@
             <MenuItem Header="刷新" Command="{Binding RefreshCommand}"/>
         </ContextMenu>
     </Page.ContextMenu>
-    <StackPanel Margin="20">
-        <StackPanel Orientation="Horizontal">
-            <select:DateSelect Date="{Binding EndDate,Mode=TwoWay}"/>
-        </StackPanel>
+    <StackPanel Margin="22,18,22,22">
+        <Grid Margin="0,0,0,14">
+            <TextBlock Text="时间轴" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
+            <select:DateSelect HorizontalAlignment="Right" Date="{Binding EndDate,Mode=TwoWay}"/>
+        </Grid>
 
-        <Border Margin="0,18,0,0" Padding="20" CornerRadius="10" Background="{DynamicResource SettingPanelBgBrush}">
+        <Border Padding="20" CornerRadius="12" Background="{DynamicResource SettingPanelBgBrush}"
+                BorderBrush="{DynamicResource SettingPanelBorderBrush}" BorderThickness="1">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="auto"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
-                <TextBlock Text="{Binding TimelineTitle}" FontSize="16" FontWeight="SemiBold"/>
+                <TextBlock Text="{Binding TimelineTitle}" FontSize="15" FontWeight="SemiBold"/>
                 <timeline:TimelineChart Grid.Row="1" Margin="0,12,0,0" Height="{Binding ChartHeight}"
-                                        OpenAppCommand="{Binding OpenAppCommand}" Data="{Binding Sessions}" EndDate="{Binding EndDate}"/>
+                                        OpenAppCommand="{Binding OpenAppCommand}"
+                                        Data="{Binding Sessions}"
+                                        EndDate="{Binding EndDate}" EmptyText="{Binding EmptyChartText}"/>
             </Grid>
         </Border>
     </StackPanel>

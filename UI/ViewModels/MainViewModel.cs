@@ -1,4 +1,4 @@
-using Core.Servicers.Interfaces;
+﻿using Core.Servicers.Interfaces;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -17,8 +17,10 @@ namespace UI.ViewModels
     {
         private readonly IServiceProvider serviceProvider;
         private readonly IAppConfig appConfig;
+        private readonly IMain _main;
         public Command OnSelectedCommand { get; set; }
         public Command GotoPageCommand { get; set; }
+        public Command TogglePauseCommand { get; set; }
 
         private string[] pages = { nameof(IndexPage), nameof(TimelinePage), nameof(ChartPage), nameof(DataPage), nameof(CategoryPage) };
         public MainViewModel(
@@ -29,12 +31,20 @@ namespace UI.ViewModels
         {
             this.serviceProvider = serviceProvider;
             this.appConfig = appConfig;
+            _main = main;
 
             ServiceProvider = serviceProvider;
 
             OnSelectedCommand = new Command(new Action<object>(OnSelectedCommandHandle));
             GotoPageCommand = new Command(new Action<object>(OnGotoPageCommand));
+            TogglePauseCommand = new Command(_ =>
+            {
+                if (_main.IsPaused) _main.Resume();
+                else _main.Pause();
+            });
 
+            _main.OnPauseStateChanged += (s, e) => SyncPauseBadge();
+            SyncPauseBadge();
 
             Items = new System.Collections.ObjectModel.ObservableCollection<Controls.Navigation.Models.NavigationItemModel>();
 
@@ -43,7 +53,14 @@ namespace UI.ViewModels
             InitNavigation();
         }
 
-
+        private void SyncPauseBadge()
+        {
+            bool paused = _main.IsPaused;
+            IsPaused = paused;
+            PauseStatusText = paused ? "已暂停" : "统计中";
+            PauseBadgeBg = paused ? "#FEF2F2" : "#ECFDF5";
+            PauseBadgeFg = paused ? "#DC2626" : "#059669";
+        }
 
         private void MainViewModel_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
@@ -53,12 +70,29 @@ namespace UI.ViewModels
                 {
                     Data = null;
                 }
+                IsSettingsActive = Uri == nameof(SettingPage);
+                if (IsSettingsActive)
+                {
+                    NavSelectedItem = null;
+                }
+                else
+                {
+                    var matched = Items?.FirstOrDefault(m => m.Uri == Uri);
+                    if (matched != null && NavSelectedItem != matched)
+                    {
+                        NavSelectedItem = matched;
+                    }
+                }
             }
         }
 
         public void LoadDefaultPage()
         {
             int startPageIndex = appConfig.GetConfig().General.StartPage;
+            if (startPageIndex < 0 || startPageIndex >= Items.Count)
+            {
+                startPageIndex = 0;
+            }
             NavSelectedItem = Items[startPageIndex];
             Uri = NavSelectedItem.Uri;
         }
@@ -71,7 +105,7 @@ namespace UI.ViewModels
 
         private void OnSelectedCommandHandle(object obj)
         {
-            if (!string.IsNullOrEmpty(NavSelectedItem.Uri))
+            if (NavSelectedItem != null && !string.IsNullOrEmpty(NavSelectedItem.Uri))
             {
                 Uri = NavSelectedItem.Uri;
             }

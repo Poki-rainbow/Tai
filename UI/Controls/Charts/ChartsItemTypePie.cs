@@ -52,11 +52,18 @@ namespace UI.Controls.Charts
 
         private double _lastAngle = -Math.PI / 2;
         private readonly List<Path> _paths = new List<Path>();
+        private TextBlock _centerPercentText;
+        private TextBlock _centerNameText;
+        private TextBlock _centerSubText;
+        private string _defaultCenterPercent;
+        private string _defaultCenterName;
+        private string _defaultCenterSub;
 
         public ChartsItemTypePie()
         {
             DefaultStyleKey = typeof(ChartsItemTypePie);
             Loaded += ChartsItemTypePie_Loaded;
+            SizeChanged += (s, e) => Render();
         }
 
         private void ChartsItemTypePie_Loaded(object sender, RoutedEventArgs e)
@@ -93,19 +100,34 @@ namespace UI.Controls.Charts
             }
             else
             {
-                radius = ActualHeight / 2;
-                centerX = radius;
-                centerY = radius;
+                radius = Math.Max(10, Math.Min(ActualWidth, ActualHeight) / 2 - 4);
+                centerX = ActualWidth / 2;
+                centerY = ActualHeight / 2;
             }
 
             var labels = new List<PieLabel>();
+            _centerPercentText = null;
+            _centerNameText = null;
+            _centerSubText = null;
+
             foreach (var item in visibleData)
             {
-                double angle = item.Value / MaxValue * 360;
+                double pct = item.Value / MaxValue * 100.0;
+                double angle = pct * 3.6;
                 double startAngle = _lastAngle;
                 var color = UI.Base.Color.Colors.GetFromString(item.Color);
                 var path = CreatePath(angle, color, centerX, centerY, radius);
-                path.ToolTip = BuildLabelText(item, false);
+                if (!ShowLabels && visibleData.Count > 1)
+                {
+                    path.Stroke = Brushes.White;
+                    path.StrokeThickness = 1.6;
+                    path.StrokeLineJoin = PenLineJoin.Round;
+                }
+                path.Tag = new Tuple<string, string, string>(
+                    $"{Math.Round(pct, 1)}%",
+                    string.IsNullOrEmpty(item.Name) ? "未知" : item.Name,
+                    item.Tag ?? string.Empty);
+                path.ToolTip = $"{BuildLabelText(item, false)} ({Math.Round(pct, 1)}%)";
                 path.MouseEnter += Path_MouseEnter;
                 path.MouseLeave += Path_MouseLeave;
                 _paths.Add(path);
@@ -132,6 +154,78 @@ namespace UI.Controls.Charts
             {
                 RenderLabels(labels, centerX, radius);
             }
+            else if (radius >= 45 && visibleData.Count > 0)
+            {
+                RenderDonutCenter(visibleData[0], centerX, centerY, radius);
+            }
+        }
+
+        private void RenderDonutCenter(ChartsDataModel primary, double centerX, double centerY, double radius)
+        {
+            double innerRadius = radius * 0.62;
+            var hole = new Ellipse
+            {
+                Width = innerRadius * 2,
+                Height = innerRadius * 2,
+                Fill = Brushes.White,
+                IsHitTestVisible = false
+            };
+            SetLeft(hole, centerX - innerRadius);
+            SetTop(hole, centerY - innerRadius);
+            Children.Add(hole);
+
+            double topPct = MaxValue > 0 ? primary.Value / MaxValue * 100.0 : 0;
+            _defaultCenterPercent = $"{Math.Round(topPct, 1)}%";
+            _defaultCenterName = string.IsNullOrEmpty(primary.Name) ? "未知" : primary.Name;
+            _defaultCenterSub = primary.Tag ?? string.Empty;
+
+            var panel = new StackPanel
+            {
+                Width = innerRadius * 1.75,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                IsHitTestVisible = false
+            };
+
+            _centerPercentText = new TextBlock
+            {
+                Text = _defaultCenterPercent,
+                FontSize = Math.Max(16, Math.Min(22, innerRadius * 0.34)),
+                FontWeight = FontWeights.Bold,
+                Foreground = new SolidColorBrush(Color.FromRgb(30, 41, 59)),
+                TextAlignment = TextAlignment.Center
+            };
+            _centerNameText = new TextBlock
+            {
+                Text = _defaultCenterName,
+                FontSize = 11,
+                FontWeight = FontWeights.Medium,
+                Foreground = new SolidColorBrush(Color.FromRgb(100, 116, 139)),
+                TextAlignment = TextAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Margin = new Thickness(0, 2, 0, 0)
+            };
+            _centerSubText = new TextBlock
+            {
+                Text = _defaultCenterSub,
+                FontSize = 10,
+                Foreground = new SolidColorBrush(Color.FromRgb(148, 163, 184)),
+                TextAlignment = TextAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Margin = new Thickness(0, 1, 0, 0)
+            };
+
+            panel.Children.Add(_centerPercentText);
+            panel.Children.Add(_centerNameText);
+            if (!string.IsNullOrEmpty(_defaultCenterSub))
+            {
+                panel.Children.Add(_centerSubText);
+            }
+
+            panel.Measure(new Size(panel.Width, double.PositiveInfinity));
+            SetLeft(panel, centerX - panel.Width / 2);
+            SetTop(panel, centerY - panel.DesiredSize.Height / 2);
+            Children.Add(panel);
         }
 
         private void RenderLabels(List<PieLabel> labels, double centerX, double radius)
@@ -207,6 +301,12 @@ namespace UI.Controls.Charts
             {
                 path.Opacity = 1;
             }
+            if (_centerPercentText != null)
+            {
+                _centerPercentText.Text = _defaultCenterPercent;
+                _centerNameText.Text = _defaultCenterName;
+                if (_centerSubText != null) _centerSubText.Text = _defaultCenterSub;
+            }
         }
 
         private void Path_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
@@ -216,8 +316,14 @@ namespace UI.Controls.Charts
             {
                 if (path != selectedPath)
                 {
-                    path.Opacity = .2;
+                    path.Opacity = .28;
                 }
+            }
+            if (_centerPercentText != null && selectedPath?.Tag is Tuple<string, string, string> info)
+            {
+                _centerPercentText.Text = info.Item1;
+                _centerNameText.Text = info.Item2;
+                if (_centerSubText != null) _centerSubText.Text = info.Item3;
             }
         }
 

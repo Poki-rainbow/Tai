@@ -95,5 +95,20 @@ namespace UI.Models
             get { return ToastType_; }
             set { ToastType_ = value; OnPropertyChanged(); }
         }
+
+        private bool IsPaused_;
+        public bool IsPaused { get { return IsPaused_; } set { IsPaused_ = value; OnPropertyChanged(); } }
+
+        private string PauseStatusText_ = "● 统计中";
+        public string PauseStatusText { get { return PauseStatusText_; } set { PauseStatusText_ = value; OnPropertyChanged(); } }
+
+        private string PauseBadgeBg_ = "#ECFDF5";
+        public string PauseBadgeBg { get { return PauseBadgeBg_; } set { PauseBadgeBg_ = value; OnPropertyChanged(); } }
+
+        private string PauseBadgeFg_ = "#059669";
+        public string PauseBadgeFg { get { return PauseBadgeFg_; } set { PauseBadgeFg_ = value; OnPropertyChanged(); } }
+
+        private bool IsSettingsActive_;
+        public bool IsSettingsActive { get { return IsSettingsActive_; } set { IsSettingsActive_ = value; OnPropertyChanged(); } }
     }
 }

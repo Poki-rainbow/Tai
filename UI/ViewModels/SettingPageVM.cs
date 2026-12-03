@@ -26,23 +26,35 @@ namespace UI.ViewModels
         private readonly IData data;
         private readonly IWebData _webData;
         private readonly IUIServicer _uiServicer;
+        private readonly IWebFilter _webFilter;
+        private readonly IDatabase _database;
+        private readonly IMain _main;
         public Command OpenURL { get; set; }
         public Command CheckUpdate { get; set; }
         public Command DelDataCommand { get; set; }
         public Command ExportDataCommand { get; set; }
+        public Command TestIgnoreUrlCommand { get; set; }
+        public Command BackupDatabaseCommand { get; set; }
+        public Command RestoreDatabaseCommand { get; set; }
 
-        public SettingPageVM(IAppConfig appConfig, MainViewModel mainVM, IData data, IWebData webData, IUIServicer uiServicer_)
+        public SettingPageVM(IAppConfig appConfig, MainViewModel mainVM, IData data, IWebData webData, IUIServicer uiServicer_, IWebFilter webFilter_, IDatabase database_, IMain main_)
         {
             this.appConfig = appConfig;
             this.mainVM = mainVM;
             this.data = data;
             _webData = webData;
             _uiServicer = uiServicer_;
+            _webFilter = webFilter_;
+            _database = database_;
+            _main = main_;
 
             OpenURL = new Command(new Action<object>(OnOpenURL));
             CheckUpdate = new Command(new Action<object>(OnCheckUpdate));
             DelDataCommand = new Command(new Action<object>(OnDelData));
             ExportDataCommand = new Command(new Action<object>(OnExportData));
+            TestIgnoreUrlCommand = new Command(new Action<object>(OnTestIgnoreUrl));
+            BackupDatabaseCommand = new Command(new Action<object>(OnBackupDatabase));
+            RestoreDatabaseCommand = new Command(new Action<object>(OnRestoreDatabase));
 
             Init();
         }
@@ -168,6 +180,25 @@ namespace UI.ViewModels
             }
         }
 
+        private void OnTestIgnoreUrl(object obj)
+        {
+            if (string.IsNullOrWhiteSpace(TestIgnoreUrl))
+            {
+                TestIgnoreResult = "请输入进程名（如 WeChat）或完整 exe 路径，例如 C:\\Windows\\System32\\notepad.exe";
+                return;
+            }
+
+            bool isIgnore = _main.TestIgnoreApp(TestIgnoreUrl, out string matchedRule);
+            if (isIgnore)
+            {
+                TestIgnoreResult = $"结果：将被忽略 | 命中规则：{matchedRule}";
+            }
+            else
+            {
+                TestIgnoreResult = "结果：将被正常统计 | 未命中任何忽略规则（且满足白名单要求）";
+            }
+        }
+
         private async void OnDelData(object obj)
         {
             if (DelDataStartMonthDate > DelDataEndMonthDate)
@@ -176,12 +207,124 @@ namespace UI.ViewModels
                 return;
             }
 
-            bool isConfirm = await _uiServicer.ShowConfirmDialogAsync("删除确认", "是否执行此操作？");
+            string rangeText = $"{DelDataStartMonthDate:yyyy年MM月} 至 {DelDataEndMonthDate:yyyy年MM月}";
+            int dailyCount = 0;
+            int hoursCount = 0;
+            int sessionCount = 0;
+            try
+            {
+                data.GetClearRangeSummary(DelDataStartMonthDate, DelDataEndMonthDate, out dailyCount, out hoursCount, out sessionCount);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex.ToString());
+                mainVM.Toast("统计删除范围失败", Controls.Window.ToastType.Error, Controls.Base.IconTypes.IncidentTriangle);
+                return;
+            }
+
+            string backupTip = IsBackupBeforeDelete
+                ? "执行前将自动备份整库到 Data\\Backups 目录并校验完整性。"
+                : "未勾选自动备份，删除后将无法通过 Excel 恢复时间轴明细！";
+
+            string message = $"即将删除 {rangeText} 的数据：\n" +
+                             $"• 应用每日汇总：{dailyCount} 条\n" +
+                             $"• 应用小时汇总：{hoursCount} 条\n" +
+                             $"• 时间轴使用片段：{sessionCount} 条\n\n" +
+                             backupTip + "\n确认继续执行吗？";
+
+            bool isConfirm = await _uiServicer.ShowConfirmDialogAsync("删除影响预览", message);
             if (isConfirm)
             {
-                data.ClearRange(DelDataStartMonthDate, DelDataEndMonthDate);
-                _webData.Clear(DelDataStartMonthDate, DelDataEndMonthDate);
-                mainVM.Toast("操作已完成", Controls.Window.ToastType.Success);
+                try
+                {
+                    string backupPath = null;
+                    if (IsBackupBeforeDelete)
+                    {
+                        backupPath = _database.BackupDatabase();
+                    }
+                    data.ClearRangeAll(DelDataStartMonthDate, DelDataEndMonthDate);
+                    mainVM.Toast(
+                        string.IsNullOrEmpty(backupPath) ? "操作已完成" : $"已备份并完成删除（{Path.GetFileName(backupPath)}）",
+                        Controls.Window.ToastType.Success);
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error(ex.ToString());
+                    mainVM.Toast("删除中止：" + ex.Message, Controls.Window.ToastType.Error, Controls.Base.IconTypes.IncidentTriangle);
+                }
+            }
+        }
+
+        private void OnBackupDatabase(object obj)
+        {
+            try
+            {
+                SaveFileDialog dialog = new SaveFileDialog
+                {
+                    Title = "选择数据库备份保存位置",
+                    Filter = "SQLite 数据库 (*.db)|*.db",
+                    FileName = $"tai-backup-{DateTime.Now:yyyyMMdd-HHmmss}.db"
+                };
+                if (dialog.ShowDialog() == DialogResult.OK)
+                {
+                    string savedPath = _database.BackupDatabase(dialog.FileName);
+                    mainVM.Toast($"备份完成并校验通过：{Path.GetFileName(savedPath)}", Controls.Window.ToastType.Success);
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex.ToString());
+                mainVM.Toast("备份失败：" + ex.Message, Controls.Window.ToastType.Error, Controls.Base.IconTypes.IncidentTriangle);
+            }
+        }
+
+        private async void OnRestoreDatabase(object obj)
+        {
+            try
+            {
+                OpenFileDialog dialog = new OpenFileDialog
+                {
+                    Title = "选择要恢复的数据库备份文件",
+                    Filter = "SQLite 数据库 (*.db)|*.db|所有文件 (*.*)|*.*"
+                };
+                if (dialog.ShowDialog() != DialogResult.OK)
+                {
+                    return;
+                }
+
+                bool isConfirm = await _uiServicer.ShowConfirmDialogAsync(
+                    "恢复数据库确认",
+                    $"即将使用 {Path.GetFileName(dialog.FileName)} 覆盖当前本地数据库。\n覆盖前会自动备份当前库到 Data\\Backups 目录。\n恢复完成后请重启 Tai 以刷新全部缓存，确认继续吗？");
+
+                if (!isConfirm)
+                {
+                    return;
+                }
+
+                bool wasPaused = _main.IsPaused;
+                if (!wasPaused)
+                {
+                    _main.Pause();
+                }
+
+                try
+                {
+                    string safetyPath = _database.RestoreDatabase(dialog.FileName);
+                    mainVM.Toast($"恢复完成，原库已备份为 {Path.GetFileName(safetyPath)}，请重启 Tai 生效", Controls.Window.ToastType.Success);
+                }
+                catch
+                {
+                    if (!wasPaused)
+                    {
+                        _main.Resume();
+                    }
+                    throw;
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex.ToString());
+                mainVM.Toast("恢复失败：" + ex.Message, Controls.Window.ToastType.Error, Controls.Base.IconTypes.IncidentTriangle);
             }
         }
 
@@ -194,7 +337,6 @@ namespace UI.ViewModels
                 if (dialog.ShowDialog() == DialogResult.OK)
                 {
                     data.ExportToExcel(dialog.SelectedPath, ExportDataStartMonthDate, ExportDataEndMonthDate);
-                    _webData.Export(dialog.SelectedPath, ExportDataStartMonthDate, ExportDataEndMonthDate);
                     mainVM.Toast("导出数据完成", Controls.Window.ToastType.Success);
                 }
             }

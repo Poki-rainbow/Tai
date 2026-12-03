@@ -5,10 +5,10 @@
                     >
     <s:String x:Key="ThemeName">Light</s:String>
     <!--【主题颜色】-->
-    <Color x:Key="ThemeColor">#2b20d9</Color>
+    <Color x:Key="ThemeColor">#4F46E5</Color>
 
     <!--鼠标经过背景颜色-->
-    <Color x:Key="HoverBackgroundColor">#eaeaea</Color>
+    <Color x:Key="HoverBackgroundColor">#F1F5F9</Color>
 
     <!--【通用笔刷】-->
     <!--主题颜色笔刷-->
@@ -16,59 +16,54 @@
     <!---鼠标经过背景颜色-->
     <SolidColorBrush x:Key="HoverBackgroundBrush" Color="{StaticResource HoverBackgroundColor}" />
     <!--标准背景颜色-->
-    <SolidColorBrush x:Key="StandardBackgroundBrush" Color="#ffffff" />
-    <SolidColorBrush x:Key="StandardBackgroundBrush2" Color="#ffffff" />
+    <SolidColorBrush x:Key="StandardBackgroundBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="StandardBackgroundBrush2" Color="#FFFFFF" />
 
     <!--【窗口】-->
 
     <!--窗口边框颜色-->
-    <SolidColorBrush x:Key="WindowBorderBrush" Color="#ccc" />
+    <SolidColorBrush x:Key="WindowBorderBrush" Color="#DCE2EC" />
 
-    <SolidColorBrush x:Key="StandardTextBrush" Color="#000" />
-    <SolidColorBrush x:Key="SubTextBrush" Color="#7e7e7e" />
+    <SolidColorBrush x:Key="StandardTextBrush" Color="#0F172A" />
+    <SolidColorBrush x:Key="SubTextBrush" Color="#475569" />
 
     <!--窗口背景颜色-->
-    <!--<SolidColorBrush x:Key="WindowBackground" Color="#f3f3f3" />-->
-    <LinearGradientBrush x:Key="WindowBackground" >
-        <GradientStop Color="#f3f3f3" Offset="0"/>
-        <GradientStop Color="#f3f3f3" Offset="0.8"/>
-        <GradientStop Color="{DynamicResource ThemeColor}" Offset="2"/>
-    </LinearGradientBrush>
+    <SolidColorBrush x:Key="WindowBackground" Color="#F6F8FB" />
 
-    <SolidColorBrush x:Key="WindowContentBackground" Color="#f9f9f9" />
-    <SolidColorBrush x:Key="WindowContentBorder" Color="#ccc"/>
-    <SolidColorBrush x:Key="CardBorder" Color="#ccc"/>
+    <SolidColorBrush x:Key="WindowContentBackground" Color="#F6F8FB" />
+    <SolidColorBrush x:Key="WindowContentBorder" Color="#E6EAF0"/>
+    <SolidColorBrush x:Key="CardBorder" Color="#E6EAF0"/>
 
     <!--导航栏-->
-    <Color x:Key="NavSelectedColor">#ffffff</Color>
+    <Color x:Key="NavSelectedColor">#FFFFFF</Color>
     <SolidColorBrush x:Key="NavSelectedBrush" Color="{StaticResource NavSelectedColor}" />
 
-    <Color x:Key="NavUnselectedTextColor">#5c5c5c</Color>
+    <Color x:Key="NavUnselectedTextColor">#64748B</Color>
     <SolidColorBrush x:Key="NavUnselectedTextBrush" Color="{StaticResource NavUnselectedTextColor}" />
 
     <!--设置面板-->
-    <Color x:Key="SettingPanelBgColor">#ffffff</Color>
+    <Color x:Key="SettingPanelBgColor">#FFFFFF</Color>
     <SolidColorBrush x:Key="SettingPanelBgBrush" Color="{StaticResource SettingPanelBgColor}" />
-    <Color x:Key="SettingPanelBorderColor">#ededed</Color>
+    <Color x:Key="SettingPanelBorderColor">#E6EAF0</Color>
     <SolidColorBrush x:Key="SettingPanelBorderBrush" Color="{StaticResource SettingPanelBorderColor}" />
-    <Color x:Key="SettingPanelSpliteLineColor">#ededed</Color>
+    <Color x:Key="SettingPanelSpliteLineColor">#EEF2F6</Color>
     <SolidColorBrush x:Key="SettingPanelSpliteLineBrush" Color="{StaticResource SettingPanelSpliteLineColor}" />
 
     <!--白色背景文字颜色-->
-    <Color x:Key="WhiteBgTextColor">#5c5c5c</Color>
+    <Color x:Key="WhiteBgTextColor">#334155</Color>
     <SolidColorBrush x:Key="WhiteBgTextBrush" Color="{StaticResource WhiteBgTextColor}" />
 
     <!--默认基础文字颜色-->
-    <Color x:Key="DefaultTextColor">#5c5c5c</Color>
+    <Color x:Key="DefaultTextColor">#334155</Color>
     <SolidColorBrush x:Key="DefaultTextBrush" Color="{StaticResource DefaultTextColor}" />
 
     <!--列表-->
-    <Color x:Key="ListItemIconBgColor">#f3f3f3</Color>
+    <Color x:Key="ListItemIconBgColor">#F1F5F9</Color>
     <SolidColorBrush x:Key="ListItemIconBgBrush" Color="{StaticResource ListItemIconBgColor}" />
 
-    <Color x:Key="BaseListItemBgColor">#f3f3f3</Color>
+    <Color x:Key="BaseListItemBgColor">#F8FAFC</Color>
     <SolidColorBrush x:Key="BaseListItemBgBrush" Color="{StaticResource BaseListItemBgColor}" />
-    <Color x:Key="BaseListItemHoverBgColor">#eaeaea</Color>
+    <Color x:Key="BaseListItemHoverBgColor">#F1F5F9</Color>
 
     <!--日期选择控件-->
     <Color x:Key="DatePickerItemBgColor">#F9F9F9</Color>

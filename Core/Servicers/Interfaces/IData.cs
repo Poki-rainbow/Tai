@@ -1,4 +1,4 @@
-using Core.Models;
+﻿using Core.Models;
 using Core.Models.Data;
 using System;
 using System.Collections.Generic;
@@ -67,6 +67,14 @@ namespace Core.Servicers.Interfaces
         /// </summary>
         /// <param name="processName"></param>
         void Clear(int appID, DateTime month);
+        /// <summary>
+        /// 统计指定月份范围将被删除的每日汇总、小时汇总与时间轴会话条数
+        /// </summary>
+        void GetClearRangeSummary(DateTime start, DateTime end, out int dailyCount, out int hoursCount, out int sessionCount);
+        /// <summary>
+        /// 在单一事务中原子删除指定月份范围内的应用统计、时间轴会话与网站浏览记录
+        /// </summary>
+        void ClearRangeAll(DateTime start, DateTime end);
 
         /// <summary>
         /// 获取指定进程某天的数据

@@ -33,6 +33,10 @@ namespace Core.Servicers.Interfaces
         /// <param name="url_">URL</param>
         /// <returns>已被忽略返回True</returns>
         bool IsRegexIgnore(string url_);
+        /// <summary>
+        /// 试算 URL 是否会被忽略，并返回识别出的域名及命中的规则
+        /// </summary>
+        bool TestIgnore(string url_, out string domain_, out string matchedRule_);
 
     }
 }

@@ -122,6 +122,10 @@ namespace Core.Servicers.Interfaces
         /// <returns></returns>
         int GetBrowseSitesTotal(DateTime start_, DateTime end_);
         /// <summary>
+        /// 统计指定月份范围将被删除的网站浏览记录条数
+        /// </summary>
+        int GetClearRangeCount(DateTime start_, DateTime end_);
+        /// <summary>
         /// 统计指定时间段的网页浏览数量
         /// </summary>
         /// <param name="start_"></param>

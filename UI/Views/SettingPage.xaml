@@ -10,10 +10,12 @@
       Title="SettingPage"
     xmlns:Tabbar="clr-namespace:UI.Controls.Tabbar"
     xmlns:Btn="clr-namespace:UI.Controls.Button" xmlns:select="clr-namespace:UI.Controls.Select" Foreground="{DynamicResource StandardTextBrush}">
-    <StackPanel Margin="20">
+    <StackPanel Margin="22,18,22,22">
 
-        <TextBlock Text="设置" FontSize="18" Margin="0,5,0,20"/>
-        <Tabbar:Tabbar Width="230" HorizontalAlignment="Left" Data="{Binding TabbarData}" SelectedIndex="{Binding TabbarSelectedIndex,Mode=TwoWay}"/>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,14">
+            <TextBlock Text="设置" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
+            <Tabbar:Tabbar Margin="18,0,0,0" Width="230" VerticalAlignment="Center" Data="{Binding TabbarData}" SelectedIndex="{Binding TabbarSelectedIndex,Mode=TwoWay}"/>
+        </StackPanel>
 
         <TabControl 
                 SelectedIndex="{Binding TabbarSelectedIndex}"
@@ -41,26 +43,48 @@
                 <SettingPanel:SettingPanel Data="{Binding Data,Mode=TwoWay}" Margin="0,0,0,10"/>
             </TabItem>
             <TabItem Foreground="{DynamicResource StandardTextBrush}">
-                <SettingPanel:SettingPanel Data="{Binding Data,Mode=TwoWay}" Margin="0,0,0,0"/>
+                <StackPanel>
+                    <SettingPanel:SettingPanel Data="{Binding Data,Mode=TwoWay}" Margin="0,0,0,0"/>
+                    <TextBlock Text="忽略应用规则试算" FontSize="14" FontWeight="SemiBold" Margin="0,18,0,0"/>
+                    <Border Background="{DynamicResource SettingPanelBgBrush}" Padding="20" CornerRadius="12" Margin="0,10,0,10" BorderBrush="{DynamicResource SettingPanelBorderBrush}" BorderThickness="1">
+                        <StackPanel>
+                            <TextBlock Text="输入进程名（如 WeChat）或完整 exe 路径，立即验证当前“忽略应用”及“白名单”规则是否生效。" Foreground="{DynamicResource SubTextBrush}" FontSize="12"/>
+                            <Grid Margin="0,10,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox Text="{Binding TestIgnoreUrl, UpdateSourceTrigger=PropertyChanged}" Padding="10,7" VerticalContentAlignment="Center"
+                                         Background="#F8FAFC" Foreground="{DynamicResource StandardTextBrush}"
+                                         BorderBrush="{DynamicResource SettingPanelBorderBrush}" BorderThickness="1"/>
+                                <Btn:Button Grid.Column="1" Margin="10,0,0,0" Content="试算" Width="80" Command="{Binding TestIgnoreUrlCommand}"/>
+                            </Grid>
+                            <TextBlock Text="{Binding TestIgnoreResult}" Margin="0,8,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource ThemeBrush}"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
             </TabItem>
             <TabItem Foreground="{DynamicResource StandardTextBrush}">
                 <!--数据-->
 
                 <StackPanel Margin="0,10,0,0">
-                    <TextBlock Text="删除数据" Foreground="#f54f4e" FontSize="14"/>
-                    <Border Background="{DynamicResource SettingPanelBgBrush}" Padding="20" CornerRadius="6" Margin="0,10,0,0" BorderBrush="{DynamicResource SettingPanelBorderBrush}" BorderThickness="1">
-                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                            <TextBlock Text="从" VerticalAlignment="Center"/>
-                            <select:DateSelect Date="{Binding DelDataStartMonthDate,Mode=TwoWay}" Margin="10,0" SelectType="Month"/>
-                            <TextBlock Text="到" VerticalAlignment="Center"/>
-                            <select:DateSelect Date="{Binding DelDataEndMonthDate,Mode=TwoWay}" Margin="10,0" SelectType="Month"/>
-                            <Btn:Button Margin="20,0,0,0" Icon="Delete" Content="执行" Width="80" Background="#f51837" Foreground="White" Command="{Binding DelDataCommand}" ToolTip="删除并且不可恢复"/>
+                    <TextBlock Text="删除数据" Foreground="#f54f4e" FontSize="14" FontWeight="SemiBold"/>
+                    <Border Background="{DynamicResource SettingPanelBgBrush}" Padding="20" CornerRadius="12" Margin="0,10,0,0" BorderBrush="{DynamicResource SettingPanelBorderBrush}" BorderThickness="1">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                <TextBlock Text="从" VerticalAlignment="Center"/>
+                                <select:DateSelect Date="{Binding DelDataStartMonthDate,Mode=TwoWay}" Margin="10,0" SelectType="Month"/>
+                                <TextBlock Text="到" VerticalAlignment="Center"/>
+                                <select:DateSelect Date="{Binding DelDataEndMonthDate,Mode=TwoWay}" Margin="10,0" SelectType="Month"/>
+                                <Btn:Button Margin="20,0,0,0" Icon="Delete" Content="执行" Width="80" Background="#f51837" Foreground="White" Command="{Binding DelDataCommand}" ToolTip="点击后先预览受影响数据条数"/>
+                            </StackPanel>
+                            <CheckBox IsChecked="{Binding IsBackupBeforeDelete,Mode=TwoWay}" Content="删除前自动备份数据库到 Data\Backups 并校验完整性（推荐）" Margin="0,12,0,0" Foreground="{DynamicResource StandardTextBrush}"/>
                         </StackPanel>
                     </Border>
-                    <TextBlock Text="导出数据"  FontSize="14"  Margin="0,15,0,0"/>
-                    <Border Background="{DynamicResource SettingPanelBgBrush}" Padding="20" CornerRadius="6" Margin="0,10,0,0" BorderBrush="{DynamicResource SettingPanelBorderBrush}" BorderThickness="1">
+                    <TextBlock Text="导出数据" FontSize="14" FontWeight="SemiBold" Margin="0,18,0,0"/>
+                    <Border Background="{DynamicResource SettingPanelBgBrush}" Padding="20" CornerRadius="12" Margin="0,10,0,0" BorderBrush="{DynamicResource SettingPanelBorderBrush}" BorderThickness="1">
                         <StackPanel>
-                            <TextBlock Text="导出为xlsx和csv格式。" Foreground="#989CA1" FontSize="12"/>
+                            <TextBlock Text="导出应用每日与时段统计为 xlsx 和 csv 格式（如需完整时间轴请使用下方整库备份）。" Foreground="{DynamicResource SubTextBrush}" FontSize="12"/>
                             <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                                 <TextBlock Text="从" VerticalAlignment="Center"/>
                                 <select:DateSelect Date="{Binding ExportDataStartMonthDate,Mode=TwoWay}" Margin="10,0" SelectType="Month"/>
@@ -70,11 +94,21 @@
                             </StackPanel>
                         </StackPanel>
                     </Border>
+                    <TextBlock Text="本地整库备份与恢复" FontSize="14" FontWeight="SemiBold" Margin="0,18,0,0"/>
+                    <Border Background="{DynamicResource SettingPanelBgBrush}" Padding="20" CornerRadius="12" Margin="0,10,0,10" BorderBrush="{DynamicResource SettingPanelBorderBrush}" BorderThickness="1">
+                        <StackPanel>
+                            <TextBlock Text="完整保留应用统计与时间轴会话；恢复前会自动备份当前数据库。" Foreground="{DynamicResource SubTextBrush}" FontSize="12"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                <Btn:Button Content="备份数据库" Width="110" Command="{Binding BackupDatabaseCommand}"/>
+                                <Btn:Button Margin="12,0,0,0" Content="从备份恢复" Width="110" Command="{Binding RestoreDatabaseCommand}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </TabItem>
             <TabItem Foreground="{DynamicResource StandardTextBrush}">
                 <!--关于-->
-                <Border Background="{DynamicResource SettingPanelBgBrush}" Padding="20" CornerRadius="6">
+                <Border Background="{DynamicResource SettingPanelBgBrush}" Padding="22" CornerRadius="12" BorderBrush="{DynamicResource SettingPanelBorderBrush}" BorderThickness="1">
                     <StackPanel HorizontalAlignment="Left">
                         <Image Width="25" Source="/Resources/Icons/tai.ico" HorizontalAlignment="Left"/>
                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
@@ -83,20 +117,17 @@
                             </TextBlock>
                             <Btn:Button Visibility="{Binding CheckUpdateBtnVisibility}" Command="{Binding CheckUpdate}" Margin="20,0,0,0" VerticalAlignment="Center" Width="120" Icon="SetlockScreen" Content="检查更新"/>
                         </StackPanel>
-                        <TextBlock Margin="0,30,0,0">
-                                <Hyperlink Command="{Binding OpenURL}" CommandParameter="https://github.com/Planshit/Tai/discussions/279">浏览器统计插件</Hyperlink>
-                        </TextBlock>
-                        <TextBlock Margin="0,15,0,0">
+                        <TextBlock Margin="0,20,0,0">
                                 <Run Text="开源 "/><Hyperlink Command="{Binding OpenURL}" CommandParameter="https://github.com/Planshit/Tai">https://github.com/Planshit/Tai</Hyperlink>
                         </TextBlock>
-                        <TextBlock Margin="0,5,0,0">
+                        <TextBlock Margin="0,6,0,0">
                                 <Run Text="讨论 "/><Hyperlink Command="{Binding OpenURL}" CommandParameter="https://github.com/Planshit/Tai/discussions">https://github.com/Planshit/Tai/discussions</Hyperlink>
                         </TextBlock>
-                        
-                        <TextBlock Margin="0,10,0,0">
+
+                        <TextBlock Margin="0,14,0,0">
                                 <Run Text="外部资源声明 "/>
                         </TextBlock>
-                        <TextBlock Foreground="Gray" Margin="0,5,0,0" Text="Icon 来自微软 Emoji"/>
+                        <TextBlock Foreground="{DynamicResource SubTextBrush}" Margin="0,5,0,0" Text="Icon 来自微软 Emoji"/>
                     </StackPanel>
                 </Border>
             </TabItem>

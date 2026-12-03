@@ -35,107 +35,61 @@ namespace Core.Servicers.Instances
         #region AddUrlBrowseTime
         public void AddUrlBrowseTime(Site site_, int duration_, DateTime? dateTime_ = null)
         {
-            Debug.WriteLine("AddUrlBrowseTime");
+            if (string.IsNullOrEmpty(site_.Url) || duration_ <= 0)
+            {
+                return;
+            }
+
+            DateTime activeTime = dateTime_ ?? DateTime.Now;
             Task.Run(() =>
             {
                 try
                 {
-                    if (string.IsNullOrEmpty(site_.Url))
-                    {
-                        return;
-                    }
-
-                    var dateTime = dateTime_.HasValue ? dateTime_.Value : DateTime.Now;
-                    var logTime = new DateTime(dateTime.Year, dateTime.Month, dateTime.Day, dateTime.Hour, 0, 0);
-                    if (dateTime.Minute == 59 && dateTime.Second == 59)
-                    {
-                        AddUrlBrowseTime(site_, duration_, logTime.AddHours(1));
-                        return;
-                    }
-                    //  当前时段时长
-                    int nowTimeDuration = duration_;
-                    //  下一个时段时长
-                    int nextTimeDuration = 0;
-
-                    //  当前时段最大使用时长
-                    int nowTimeMaxDuration = (60 - dateTime.Minute) * 60;
-
-                    if (duration_ > 3600)
-                    {
-                        nowTimeDuration = 3600;
-                        nextTimeDuration = duration_ - 3600;
-                    }
-                    if (nowTimeDuration > nowTimeMaxDuration)
-                    {
-                        nextTimeDuration += nowTimeDuration - nowTimeMaxDuration;
-
-                        nowTimeDuration = nowTimeMaxDuration;
-                    }
-
-                    //var db = _database.GetContext("AddUrlBrowseTime");
-                    //using (var db = new TaiDbContext())
                     using (var db = _database.GetWriterContext())
+                    using (var transaction = db.Database.BeginTransaction())
                     {
-                        //  获取站点信息
-                        string domain = UrlHelper.GetDomain(site_.Url);
-                        var site = db.WebSites.Where(m => m.Domain == domain).FirstOrDefault();
-                        Debug.WriteLine("AddUrlBrowseTime 获取站点数据");
-
-                        if (site == null)
-                        {
-                            site = db.WebSites.Add(new Models.Db.WebSiteModel()
-                            {
-                                Title = UrlHelper.GetName(site_.Url),
-                                Domain = domain,
-                            });
-
-                            db.SaveChanges();
-                        }
-
-                        //  获取链接
+                        var site = GetCreateWebSite(db, site_.Url);
                         var url = GetCreateUrl(db, site_);
-                        if (url == null)
-                        {
-                            throw new Exception("在创建URL时异常");
-                        }
+                        var logTime = activeTime.Date.AddHours(activeTime.Hour);
+                        int available = 3600 - activeTime.Minute * 60 - activeTime.Second;
+                        int remaining = duration_;
+                        int added = 0;
 
-                        //  记录
-                        var log = db.WebBrowserLogs.Where(m => m.LogTime == logTime && m.UrlId == url.ID).FirstOrDefault();
-
-                        if (log != null)
+                        while (remaining > 0)
                         {
-                            //  时长
-                            int duration = log.Duration + nowTimeDuration;
-                            //  判断是否超出
-                            if (log.Duration + nowTimeDuration > 3600)
+                            var log = db.WebBrowserLogs.FirstOrDefault(m => m.LogTime == logTime && m.UrlId == url.ID);
+                            int capacity = log == null ? 3600 : Math.Max(0, 3600 - log.Duration);
+                            int seconds = Math.Min(remaining, Math.Min(available, capacity));
+                            if (seconds > 0)
                             {
-                                duration = 3600;
-                                nextTimeDuration += log.Duration + nowTimeDuration - 3600;
+                                if (log == null)
+                                {
+                                    db.WebBrowserLogs.Add(new WebBrowseLogModel
+                                    {
+                                        Duration = seconds,
+                                        UrlId = url.ID,
+                                        LogTime = logTime,
+                                        SiteId = site.ID,
+                                    });
+                                }
+                                else
+                                {
+                                    log.Duration += seconds;
+                                }
+                                remaining -= seconds;
+                                added += seconds;
                             }
 
-                            //  更新记录
-                            log.Duration = duration;
-                        }
-                        else
-                        {
-                            //  新记录
-                            log = new Models.Db.WebBrowseLogModel()
+                            if (remaining > 0)
                             {
-                                Duration = nowTimeDuration,
-                                UrlId = url.ID,
-                                LogTime = logTime,
-                                SiteId = site.ID,
-                            };
-
-
-                            db.WebBrowserLogs.Add(log);
+                                logTime = logTime.AddHours(1);
+                                available = 3600;
+                            }
                         }
-                        site.Duration += nowTimeDuration;
+
+                        site.Duration += added;
                         db.SaveChanges();
-                    }
-                    if (nextTimeDuration > 0)
-                    {
-                        AddUrlBrowseTime(site_, nextTimeDuration, logTime.AddHours(1));
+                        transaction.Commit();
                     }
                 }
                 catch (Exception ex)
@@ -147,7 +101,6 @@ namespace Core.Servicers.Instances
                     _database.CloseWriter();
                 }
             });
-
         }
         #endregion
 
@@ -167,28 +120,35 @@ namespace Core.Servicers.Instances
                 //  判断是否是主域名
                 bool isIndex = UrlHelper.IsIndexUrl(site_.Url);
 
-                ////  获取主域名
-                //string domain = UrlHelper.GetDomain(site_.Url);
-
                 //  获取站点信息
-                using (var db = _database.GetWriterContext())
+                try
                 {
-                    //  更新站点图标
-                    var site = GetCreateWebSite(db, site_.Url);
-                    Debug.WriteLine("UpdateUrlFavicon 获取站点数据");
-                    if (site != null && (string.IsNullOrEmpty(site.IconFile) || (isIndex && site.IconFile != iconFile_)))
+                    using (var db = _database.GetWriterContext())
                     {
-                        site.IconFile = iconFile_;
-                    }
+                        //  更新站点图标
+                        var site = GetCreateWebSite(db, site_.Url);
+                        Debug.WriteLine("UpdateUrlFavicon 获取站点数据");
+                        if (site != null && site.IconFile != iconFile_ && (isIndex || !File.Exists(site.IconFile)))
+                        {
+                            site.IconFile = iconFile_;
+                        }
 
-                    //  更新链接图标
-                    var url = GetCreateUrl(db, site_);
-                    if (url != null)
-                    {
-                        url.IconFile = iconFile_;
-                    }
+                        //  更新链接图标
+                        var url = GetCreateUrl(db, site_);
+                        if (url != null && url.IconFile != iconFile_)
+                        {
+                            url.IconFile = iconFile_;
+                        }
 
-                    db.SaveChanges();
+                        db.SaveChanges();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error($"在更新链接[{site_.Url}]图标时异常，{ex}");
+                }
+                finally
+                {
                     _database.CloseWriter();
                 }
             });
@@ -338,12 +298,18 @@ namespace Core.Servicers.Instances
         #region CreateWebSiteCategory
         public WebSiteCategoryModel CreateWebSiteCategory(WebSiteCategoryModel data_)
         {
-            using (var db = _database.GetWriterContext())
+            try
             {
-                var result = db.WebSiteCategories.Add(data_);
-                db.SaveChanges();
+                using (var db = _database.GetWriterContext())
+                {
+                    var result = db.WebSiteCategories.Add(data_);
+                    db.SaveChanges();
+                    return result;
+                }
+            }
+            finally
+            {
                 _database.CloseWriter();
-                return result;
             }
         }
         #endregion
@@ -351,10 +317,16 @@ namespace Core.Servicers.Instances
         #region UpdateWebSiteCategory
         public void UpdateWebSiteCategory(WebSiteCategoryModel data_)
         {
-            using (var db = _database.GetWriterContext())
+            try
             {
-                db.Entry(data_).State = System.Data.Entity.EntityState.Modified;
-                db.SaveChanges();
+                using (var db = _database.GetWriterContext())
+                {
+                    db.Entry(data_).State = System.Data.Entity.EntityState.Modified;
+                    db.SaveChanges();
+                }
+            }
+            finally
+            {
                 _database.CloseWriter();
             }
         }
@@ -365,14 +337,20 @@ namespace Core.Servicers.Instances
         {
             Task.Run(() =>
             {
-                using (var db = _database.GetWriterContext())
+                try
                 {
-                    //  取消网站关联分类
-                    db.Database.ExecuteSqlCommand("update WebSiteModels set CategoryID=0 where CategoryID=" + data_.ID);
+                    using (var db = _database.GetWriterContext())
+                    {
+                        //  取消网站关联分类
+                        db.Database.ExecuteSqlCommand("update WebSiteModels set CategoryID=0 where CategoryID=" + data_.ID);
 
-                    //  删除分类
-                    db.Entry(data_).State = System.Data.Entity.EntityState.Deleted;
-                    db.SaveChanges();
+                        //  删除分类
+                        db.Entry(data_).State = System.Data.Entity.EntityState.Deleted;
+                        db.SaveChanges();
+                    }
+                }
+                finally
+                {
                     _database.CloseWriter();
                 }
             });
@@ -425,11 +403,17 @@ namespace Core.Servicers.Instances
         {
             Task.Run(() =>
             {
-                using (var db = _database.GetWriterContext())
+                try
                 {
-                    string sql = $"update WebSiteModels set CategoryID={categoryId_} where ID in ({string.Join(",", siteIds_)})";
-                    db.Database.ExecuteSqlCommand(sql);
-                    db.SaveChanges();
+                    using (var db = _database.GetWriterContext())
+                    {
+                        string sql = $"update WebSiteModels set CategoryID={categoryId_} where ID in ({string.Join(",", siteIds_)})";
+                        db.Database.ExecuteSqlCommand(sql);
+                        db.SaveChanges();
+                    }
+                }
+                finally
+                {
                     _database.CloseWriter();
                 }
             });
@@ -747,6 +731,18 @@ namespace Core.Servicers.Instances
             }
         }
 
+        public int GetClearRangeCount(DateTime start_, DateTime end_)
+        {
+            end_ = new DateTime(end_.Year, end_.Month, DateTime.DaysInMonth(end_.Year, end_.Month));
+            string startStr = start_.Date.ToString("yyyy-MM-01 00:00:00");
+            string endStr = end_.Date.ToString("yyyy-MM-dd 23:59:59");
+            using (var db = _database.GetReaderContext())
+            {
+                return db.Database.SqlQuery<int>(
+                    $"select count(*) from WebBrowseLogModels where LogTime>='{startStr}' and LogTime<='{endStr}'").FirstOrDefault();
+            }
+        }
+
         public void Clear(DateTime start_, DateTime end_)
         {
             end_ = new DateTime(end_.Year, end_.Month, DateTime.DaysInMonth(end_.Year, end_.Month));
@@ -856,21 +852,27 @@ namespace Core.Servicers.Instances
 
         public WebSiteModel Update(WebSiteModel website_)
         {
-            using (var db = _database.GetWriterContext())
+            try
             {
-                var website = db.WebSites.FirstOrDefault(m => m.ID == website_.ID);
-                if (website != null)
+                using (var db = _database.GetWriterContext())
                 {
-                    website.Alias = website_.Alias;
-                    website.Domain = website_.Domain;
-                    website.Title = website_.Title;
-                    db.SaveChanges();
-                    _database.CloseWriter();
+                    var website = db.WebSites.FirstOrDefault(m => m.ID == website_.ID);
+                    if (website != null)
+                    {
+                        website.Alias = website_.Alias;
+                        website.Domain = website_.Domain;
+                        website.Title = website_.Title;
+                        db.SaveChanges();
+                    }
+                    return website;
+                    //string sql = $"update WebSiteModels set CategoryID={categoryId_} where ID in ({string.Join(",", siteIds_)})";
+                    //db.Database.ExecuteSqlCommand(sql);
+                    //db.SaveChanges();
                 }
-                return website;
-                //string sql = $"update WebSiteModels set CategoryID={categoryId_} where ID in ({string.Join(",", siteIds_)})";
-                //db.Database.ExecuteSqlCommand(sql);
-                //db.SaveChanges();
+            }
+            finally
+            {
+                _database.CloseWriter();
             }
         }
     }

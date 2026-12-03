@@ -1,4 +1,4 @@
-using Core.Librarys.SQLite;
+﻿using Core.Librarys.SQLite;
 using Core.Models;
 using Core.Servicers.Interfaces;
 using System;
@@ -44,7 +44,6 @@ namespace Core.Servicers.Instances
 
         private readonly IAppData _appData;
         private readonly IDatabase _database;
-        private readonly object setLock = new object();
         public Data(IAppData appData_, IDatabase database_)
         {
             _appData = appData_;
@@ -56,11 +55,16 @@ namespace Core.Servicers.Instances
         {
             try
             {
+                Directory.CreateDirectory(Path.Combine(FileHelper.GetRootDirectory(), "Data"));
                 using (var db = _database.GetWriterContext())
                 {
                     db.Database.ExecuteSqlCommand("CREATE TABLE IF NOT EXISTS AppSessionModels (ID INTEGER PRIMARY KEY AUTOINCREMENT, AppModelID INTEGER NOT NULL, StartTime datetime NOT NULL, EndTime datetime NOT NULL, Duration int NOT NULL DEFAULT 0)");
                     db.Database.ExecuteSqlCommand("CREATE INDEX IF NOT EXISTS IX_AppSessionModels_StartTime ON AppSessionModels(StartTime)");
                     db.Database.ExecuteSqlCommand("CREATE INDEX IF NOT EXISTS IX_AppSessionModels_AppModelID ON AppSessionModels(AppModelID)");
+                    EnsureIndex(db, "DailyLogModels", "IX_DailyLogModels_Date_AppModelID", "Date, AppModelID");
+                    EnsureIndex(db, "HoursLogModels", "IX_HoursLogModels_DataTime_AppModelID", "DataTime, AppModelID");
+                    EnsureIndex(db, "WebBrowseLogModels", "IX_WebBrowseLogModels_LogTime_UrlId", "LogTime, UrlId");
+                    EnsureIndex(db, "WebUrlModels", "IX_WebUrlModels_Url", "Url");
                 }
             }
             catch (Exception e)
@@ -73,81 +77,43 @@ namespace Core.Servicers.Instances
             }
         }
 
+        private void EnsureIndex(TaiDbContext db, string table, string index, string columns)
+        {
+            if (db.Database.SqlQuery<long>("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = @p0", table).Single() > 0)
+            {
+                db.Database.ExecuteSqlCommand($"CREATE INDEX IF NOT EXISTS {index} ON {table}({columns})");
+            }
+        }
+
         public void UpdateAppDuration(string process_, int duration_, DateTime startTime_)
         {
             //  过滤无效值
             if (string.IsNullOrEmpty(process_) || duration_ <= 0 || startTime_ == DateTime.MinValue) return;
 
             Logger.Info($"UpdateAppDuration,process:{process_},duration:{duration_},start:{startTime_}");
-            //  开始时间剩余最大统计时长
-            int startTimeMaxHoursDuration = (59 - startTime_.Minute) * 60 + (60 - startTime_.Second);
-            //  开始时间使用时长
-            int startTimeHoursDuration = duration_ > startTimeMaxHoursDuration ? startTimeMaxHoursDuration : duration_;
-            //  剩余时长
-            int outHoursDuration = duration_ - startTimeHoursDuration;
-            //  结束时间
-            DateTime endTime = new DateTime(startTime_.Year, startTime_.Month, startTime_.Day, startTime_.Hour, 0, 0);
-            //  时段使用数据
-            Dictionary<DateTime, int> durationHoursData = new Dictionary<DateTime, int>
+            var startDataTime = new DateTime(startTime_.Year, startTime_.Month, startTime_.Day, startTime_.Hour, 0, 0);
+            var endTime = startDataTime;
+            var durationHoursData = new Dictionary<DateTime, int>();
+            int remaining = duration_;
+            int available = 3600 - startTime_.Minute * 60 - startTime_.Second;
+            while (true)
             {
-                { endTime, startTimeHoursDuration }
-            };
-            //  计算时段数据
-            if (outHoursDuration > 0)
-            {
-                int outHours = outHoursDuration / 3600;
+                int duration = Math.Min(remaining, available);
+                durationHoursData.Add(endTime, duration);
+                remaining -= duration;
+                if (remaining == 0)
+                {
+                    break;
+                }
 
-                DateTime outStartTime = new DateTime(startTime_.Year, startTime_.Month, startTime_.Day, startTime_.Hour, 0, 0);
-                for (int i = 0; i < outHours; i++)
-                {
-                    outStartTime = outStartTime.AddHours(1);
-                    int duration = 3600;
-                    durationHoursData.Add(outStartTime, duration);
-                }
-                if (outHoursDuration % 3600 > 0)
-                {
-                    outStartTime = outStartTime.AddHours(1);
-                    int duration = outHoursDuration - outHours * 3600;
-                    durationHoursData.Add(outStartTime, duration);
-                }
-                endTime = outStartTime;
+                endTime = endTime.AddHours(1);
+                available = 3600;
             }
 
-            //  计算每日统计数据
-            DateTime nextDayTime = new DateTime(startTime_.Year, startTime_.Month, startTime_.Day, 0, 0, 0).AddDays(1);
-            int startTimeMaxDayDuration = (int)(nextDayTime - startTime_).TotalSeconds;
-            //  开始时间使用时长
-            int startTimeDayDuration = duration_ > startTimeMaxDayDuration ? startTimeMaxDayDuration : duration_;
-            //  剩余时长
-            int outDayDuration = duration_ - startTimeDayDuration;
-            //  结束时间
-            DateTime endDayTime = startTime_.Date;
-            //  每日使用数据
-            Dictionary<DateTime, int> durationDayData = new Dictionary<DateTime, int>
-            {
-                { startTime_.Date, startTimeDayDuration }
-            };
-            if (outDayDuration > 0)
-            {
-                int outDays = outDayDuration / 86400;
+            var durationDayData = durationHoursData.GroupBy(m => m.Key.Date)
+                .ToDictionary(m => m.Key, m => m.Sum(item => item.Value));
+            var endDayTime = endTime.Date;
 
-                DateTime outStartTime = new DateTime(startTime_.Year, startTime_.Month, startTime_.Day, 0, 0, 0);
-                for (int i = 0; i < outDays; i++)
-                {
-                    outStartTime = outStartTime.AddDays(1);
-                    int duration = 86400;
-                    durationDayData.Add(outStartTime, duration);
-                }
-                if (outDayDuration % 86400 > 0)
-                {
-                    outStartTime = outStartTime.AddDays(1);
-                    int duration = outDayDuration - outDays * 86400;
-                    durationDayData.Add(outStartTime, duration);
-                }
-                endDayTime = outStartTime.Date;
-            }
-
-            //  开始写入数据
             try
             {
                 using (var db = _database.GetWriterContext())
@@ -155,81 +121,84 @@ namespace Core.Servicers.Instances
                     var app = db.App.Where(m => m.Name == process_).FirstOrDefault();
                     if (app == null)
                     {
-                        _database.CloseWriter();
                         return;
                     }
 
-                    if (duration_ >= TimelineSessionMinimumSeconds)
+                    // 未提交的事务在释放时回滚会话与汇总。
+                    using (var transaction = db.Database.BeginTransaction())
                     {
-                        DateTime sessionEndTime = startTime_.AddSeconds(duration_);
-                        var previousSession = db.Database.SqlQuery<AppSessionStorageRow>(
-                            "SELECT ID, AppModelID, StartTime, EndTime, Duration FROM AppSessionModels WHERE AppModelID = @p0 ORDER BY EndTime DESC LIMIT 1",
-                            app.ID).FirstOrDefault();
-                        TimeSpan gap = previousSession == null
-                            ? TimeSpan.MaxValue
-                            : startTime_ - previousSession.EndTime;
-
-                        if (previousSession != null && gap >= TimeSpan.Zero && gap.TotalSeconds <= TimelineSessionMergeGapSeconds)
+                        if (duration_ >= TimelineSessionMinimumSeconds)
                         {
-                            db.Database.ExecuteSqlCommand(
-                                "UPDATE AppSessionModels SET EndTime = @p0, Duration = @p1 WHERE ID = @p2",
-                                sessionEndTime, previousSession.Duration + duration_, previousSession.ID);
-                        }
-                        else
-                        {
-                            db.Database.ExecuteSqlCommand(
-                                "INSERT INTO AppSessionModels (AppModelID, StartTime, EndTime, Duration) VALUES (@p0, @p1, @p2, @p3)",
-                                app.ID, startTime_, sessionEndTime, duration_);
-                        }
-                    }
+                            DateTime sessionEndTime = startTime_.AddSeconds(duration_);
+                            var previousSession = db.Database.SqlQuery<AppSessionStorageRow>(
+                                "SELECT ID, AppModelID, StartTime, EndTime, Duration FROM AppSessionModels WHERE AppModelID = @p0 ORDER BY EndTime DESC LIMIT 1",
+                                app.ID).FirstOrDefault();
+                            TimeSpan gap = previousSession == null
+                                ? TimeSpan.MaxValue
+                                : startTime_ - previousSession.EndTime;
 
-                    //  更新app累计总时长
-                    app.TotalTime += duration_;
-
-                    //  更新每日数据
-                    var dailyLogs = db.DailyLog.Where(m => m.Date >= startTime_.Date && m.Date <= endDayTime && m.AppModelID == app.ID).ToList();
-                    foreach (var item in durationDayData)
-                    {
-                        var log = dailyLogs.Where(m => m.Date == item.Key).FirstOrDefault();
-                        if (log == null)
-                        {
-                            //数据库中没有时则创建
-                            db.DailyLog.Add(new DailyLogModel()
+                            if (previousSession != null && gap >= TimeSpan.Zero && gap.TotalSeconds <= TimelineSessionMergeGapSeconds)
                             {
-                                Date = item.Key,
-                                AppModelID = app.ID,
-                                Time = item.Value,
-                            });
-                        }
-                        else
-                        {
-                            int time = log.Time + item.Value;
-                            log.Time = time > 86400 ? 86400 : time;
-                        }
-                    }
-                    //  更新时段数据
-                    var startDataTime = new DateTime(startTime_.Year, startTime_.Month, startTime_.Day, startTime_.Hour, 0, 0);
-                    var hoursLogs = db.HoursLog.Where(m => m.DataTime >= startDataTime && startDataTime <= endTime && m.AppModelID == app.ID).ToList();
-                    foreach (var item in durationHoursData)
-                    {
-                        var log = hoursLogs.Where(m => startDataTime == item.Key).FirstOrDefault();
-                        if (log == null)
-                        {
-                            //  没有记录时创建
-                            db.HoursLog.Add(new HoursLogModel()
+                                db.Database.ExecuteSqlCommand(
+                                    "UPDATE AppSessionModels SET EndTime = @p0, Duration = @p1 WHERE ID = @p2",
+                                    sessionEndTime, previousSession.Duration + duration_, previousSession.ID);
+                            }
+                            else
                             {
-                                DataTime = item.Key,
-                                AppModelID = app.ID,
-                                Time = item.Value
-                            });
+                                db.Database.ExecuteSqlCommand(
+                                    "INSERT INTO AppSessionModels (AppModelID, StartTime, EndTime, Duration) VALUES (@p0, @p1, @p2, @p3)",
+                                    app.ID, startTime_, sessionEndTime, duration_);
+                            }
                         }
-                        else
+
+                        //  更新app累计总时长
+                        app.TotalTime += duration_;
+
+                        //  更新每日数据
+                        var dailyLogs = db.DailyLog.Where(m => m.Date >= startTime_.Date && m.Date <= endDayTime && m.AppModelID == app.ID).ToList();
+                        foreach (var item in durationDayData)
                         {
-                            int time = log.Time + item.Value;
-                            log.Time = time > 3600 ? 3600 : time;
+                            var log = dailyLogs.Where(m => m.Date == item.Key).FirstOrDefault();
+                            if (log == null)
+                            {
+                                //数据库中没有时则创建
+                                db.DailyLog.Add(new DailyLogModel()
+                                {
+                                    Date = item.Key,
+                                    AppModelID = app.ID,
+                                    Time = item.Value,
+                                });
+                            }
+                            else
+                            {
+                                int time = log.Time + item.Value;
+                                log.Time = time > 86400 ? 86400 : time;
+                            }
                         }
+                        //  更新时段数据
+                        var hoursLogs = db.HoursLog.Where(m => m.DataTime >= startDataTime && m.DataTime <= endTime && m.AppModelID == app.ID).ToList();
+                        foreach (var item in durationHoursData)
+                        {
+                            var log = hoursLogs.Where(m => m.DataTime == item.Key).FirstOrDefault();
+                            if (log == null)
+                            {
+                                //  没有记录时创建
+                                db.HoursLog.Add(new HoursLogModel()
+                                {
+                                    DataTime = item.Key,
+                                    AppModelID = app.ID,
+                                    Time = item.Value
+                                });
+                            }
+                            else
+                            {
+                                int time = log.Time + item.Value;
+                                log.Time = time > 3600 ? 3600 : time;
+                            }
+                        }
+                        db.SaveChanges();
+                        transaction.Commit();
                     }
-                    db.SaveChanges();
                 }
             }
             catch (Exception e)
@@ -431,21 +400,28 @@ namespace Core.Servicers.Instances
         public void Clear(int appID, DateTime month)
         {
 
-            using (var db = _database.GetReaderContext())
+            try
             {
+                using (var db = _database.GetWriterContext())
+                {
 
-                db.DailyLog.RemoveRange(
-                db.DailyLog.Where(m =>
-                m.AppModelID == appID
-                && m.Date.Year == month.Year
-                && m.Date.Month == month.Month));
+                    db.DailyLog.RemoveRange(
+                    db.DailyLog.Where(m =>
+                    m.AppModelID == appID
+                    && m.Date.Year == month.Year
+                    && m.Date.Month == month.Month));
 
-                db.HoursLog.RemoveRange(
-                    db.HoursLog.Where(m => m.AppModelID == appID
-                    && m.DataTime.Year == month.Year
-                    && m.DataTime.Month == month.Month));
+                    db.HoursLog.RemoveRange(
+                        db.HoursLog.Where(m => m.AppModelID == appID
+                        && m.DataTime.Year == month.Year
+                        && m.DataTime.Month == month.Month));
 
-                db.SaveChanges();
+                    db.SaveChanges();
+                }
+            }
+            finally
+            {
+                _database.CloseWriter();
             }
         }
 
@@ -748,16 +724,70 @@ namespace Core.Servicers.Instances
             }
         }
 
+        public void GetClearRangeSummary(DateTime start, DateTime end, out int dailyCount, out int hoursCount, out int sessionCount)
+        {
+            end = new DateTime(end.Year, end.Month, DateTime.DaysInMonth(end.Year, end.Month));
+            string startStr = start.Date.ToString("yyyy-MM-01 00:00:00");
+            string endStr = end.Date.ToString("yyyy-MM-dd 23:59:59");
+            using (var db = _database.GetReaderContext())
+            {
+                dailyCount = db.Database.SqlQuery<int>(
+                    $"select count(*) from DailyLogModels where Date>='{startStr}' and Date<='{endStr}'").FirstOrDefault();
+                hoursCount = db.Database.SqlQuery<int>(
+                    $"select count(*) from HoursLogModels where DataTime>='{startStr}' and DataTime<='{endStr}'").FirstOrDefault();
+                sessionCount = db.Database.SqlQuery<int>(
+                    $"select count(*) from AppSessionModels where StartTime>='{startStr}' and StartTime<='{endStr}'").FirstOrDefault();
+            }
+        }
+
+        public void ClearRangeAll(DateTime start, DateTime end)
+        {
+            end = new DateTime(end.Year, end.Month, DateTime.DaysInMonth(end.Year, end.Month));
+            string startStr = start.Date.ToString("yyyy-MM-01 00:00:00");
+            string endStr = end.Date.ToString("yyyy-MM-dd 23:59:59");
+
+            try
+            {
+                using (var db = _database.GetWriterContext())
+                using (var tx = db.Database.BeginTransaction())
+                {
+                    try
+                    {
+                        db.Database.ExecuteSqlCommand($"delete from DailyLogModels where Date>='{startStr}' and Date<='{endStr}'");
+                        db.Database.ExecuteSqlCommand($"delete from HoursLogModels where DataTime>='{startStr}' and DataTime<='{endStr}'");
+                        db.Database.ExecuteSqlCommand($"delete from AppSessionModels where StartTime>='{startStr}' and StartTime<='{endStr}'");
+                        tx.Commit();
+                    }
+                    catch
+                    {
+                        tx.Rollback();
+                        throw;
+                    }
+                }
+            }
+            finally
+            {
+                _database.CloseWriter();
+            }
+        }
+
         public void ClearRange(DateTime start, DateTime end)
         {
             end = new DateTime(end.Year, end.Month, DateTime.DaysInMonth(end.Year, end.Month));
 
-            using (var db = _database.GetReaderContext())
+            try
             {
-                db.Database.ExecuteSqlCommand("delete from DailyLogModels  where Date>='" + start.Date.ToString("yyyy-MM-01 00:00:00") + "' and Date<= '" + end.Date.ToString("yyyy-MM-dd 23:59:59") + "'");
+                using (var db = _database.GetWriterContext())
+                {
+                    db.Database.ExecuteSqlCommand("delete from DailyLogModels  where Date>='" + start.Date.ToString("yyyy-MM-01 00:00:00") + "' and Date<= '" + end.Date.ToString("yyyy-MM-dd 23:59:59") + "'");
 
-                db.Database.ExecuteSqlCommand("delete from HoursLogModels  where DataTime>='" + start.Date.ToString("yyyy-MM-01 00:00:00") + "' and DataTime<= '" + end.Date.ToString("yyyy-MM-dd 23:59:59") + "'");
-                db.Database.ExecuteSqlCommand("delete from AppSessionModels where StartTime>='" + start.Date.ToString("yyyy-MM-01 00:00:00") + "' and StartTime<= '" + end.Date.ToString("yyyy-MM-dd 23:59:59") + "'");
+                    db.Database.ExecuteSqlCommand("delete from HoursLogModels  where DataTime>='" + start.Date.ToString("yyyy-MM-01 00:00:00") + "' and DataTime<= '" + end.Date.ToString("yyyy-MM-dd 23:59:59") + "'");
+                    db.Database.ExecuteSqlCommand("delete from AppSessionModels where StartTime>='" + start.Date.ToString("yyyy-MM-01 00:00:00") + "' and StartTime<= '" + end.Date.ToString("yyyy-MM-dd 23:59:59") + "'");
+                }
+            }
+            finally
+            {
+                _database.CloseWriter();
             }
         }
 
@@ -914,12 +944,19 @@ namespace Core.Servicers.Instances
 
         public void Clear(int appID_)
         {
-            using (var db = _database.GetReaderContext())
+            try
             {
-                db.Database.ExecuteSqlCommand("delete from DailyLogModels  where AppModelID = " + appID_);
-                db.Database.ExecuteSqlCommand("delete from HoursLogModels  where AppModelID = " + appID_);
-                db.Database.ExecuteSqlCommand("delete from AppSessionModels where AppModelID = " + appID_);
-                db.Database.ExecuteSqlCommand("update AppModels set TotalTime = 0  where ID = " + appID_);
+                using (var db = _database.GetWriterContext())
+                {
+                    db.Database.ExecuteSqlCommand("delete from DailyLogModels  where AppModelID = " + appID_);
+                    db.Database.ExecuteSqlCommand("delete from HoursLogModels  where AppModelID = " + appID_);
+                    db.Database.ExecuteSqlCommand("delete from AppSessionModels where AppModelID = " + appID_);
+                    db.Database.ExecuteSqlCommand("update AppModels set TotalTime = 0  where ID = " + appID_);
+                }
+            }
+            finally
+            {
+                _database.CloseWriter();
             }
         }
     }

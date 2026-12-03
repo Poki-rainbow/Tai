@@ -47,5 +47,14 @@ namespace UI.Models
 
         private DateTime ExportDataEndMonthDate_;
         public DateTime ExportDataEndMonthDate { get { return ExportDataEndMonthDate_; } set { ExportDataEndMonthDate_ = value; OnPropertyChanged(); } }
+
+        private string TestIgnoreUrl_;
+        public string TestIgnoreUrl { get { return TestIgnoreUrl_; } set { TestIgnoreUrl_ = value; OnPropertyChanged(); } }
+
+        private string TestIgnoreResult_;
+        public string TestIgnoreResult { get { return TestIgnoreResult_; } set { TestIgnoreResult_ = value; OnPropertyChanged(); } }
+
+        private bool IsBackupBeforeDelete_ = true;
+        public bool IsBackupBeforeDelete { get { return IsBackupBeforeDelete_; } set { IsBackupBeforeDelete_ = value; OnPropertyChanged(); } }
     }
 }

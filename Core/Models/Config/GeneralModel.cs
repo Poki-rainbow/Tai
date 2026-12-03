@@ -18,15 +18,14 @@ namespace Core.Models.Config
         public bool IsStartatboot { get; set; }
 
         /// <summary>
-        /// 主题模式
+        /// 主题模式（已固定为浅色模式，保留属性以兼容旧配置文件）
         /// </summary>
-        [Config(Options = "浅色|深色", Name = "主题模式", Description = "设置以浅色或深色模式显示", Group = "外观")]
         public int Theme { get; set; } = 0;
         /// <summary>
         /// 主题颜色
         /// </summary>
-        [Config(Name = "主题颜色", Description = "", Group = "外观")]
-        public string ThemeColor { get; set; } = "#2b20d9";
+        [Config(Name = "主题强调色", Description = "设置浅色界面下的主强调色", Group = "外观")]
+        public string ThemeColor { get; set; } = "#3B5BDB";
         /// <summary>
         /// 是否保留界面大小
         /// </summary>
@@ -35,16 +34,16 @@ namespace Core.Models.Config
         /// <summary>
         /// 窗口宽度
         /// </summary>
-        public double WindowWidth { get; set; } = 815;
+        public double WindowWidth { get; set; } = 960;
         /// <summary>
         /// 窗口高度
         /// </summary>
-        public double WindowHeight { get; set; } = 585;
+        public double WindowHeight { get; set; } = 640;
 
         /// <summary>
         /// 启动页选择
         /// </summary>
-        [Config(Options = "概览|统计|详细|分类", Name = "启动页", Description = "设置打开主界面时显示的页面", Group = "基础")]
+        [Config(Options = "概览|时间轴|统计|详细|分类", Name = "启动页", Description = "设置打开主界面时显示的页面", Group = "基础")]
         public int StartPage { get; set; } = 0;
         [Config(Name = "启动软件时显示主界面", Description = "在开机自启动时此选项无效", Group = "基础")]
         /// <summary>
@@ -63,9 +62,8 @@ namespace Core.Models.Config
         public int IndexPageMoreNum { get; set; } = 11;
 
         /// <summary>
-        /// 是否启用网站记录功能
+        /// 是否启用网站记录功能（已停用，保留属性以兼容旧配置文件）
         /// </summary>
-        [Config(Name = "网站浏览统计", Description = "统计浏览器的网站访问数据，支持：Google Chrome、MSEdge或任何能够安装Chrome拓展的浏览器。请点击 “关于 > 浏览器统计插件” 了解如何安装和使用此功能。", Group = "功能")]
         public bool IsWebEnabled { get; set; } = false;
     }
 }

@@ -91,5 +91,49 @@ namespace Core.Servicers.Instances
 
             return false;
         }
+
+        public bool TestIgnore(string url_, out string domain_, out string matchedRule_)
+        {
+            domain_ = string.Empty;
+            matchedRule_ = string.Empty;
+            if (string.IsNullOrWhiteSpace(url_))
+            {
+                matchedRule_ = "空地址（默认忽略）";
+                return true;
+            }
+
+            string trimmed = url_.Trim();
+            domain_ = UrlHelper.GetDomain(trimmed);
+
+            var config = _appConfig.GetConfig();
+            var ignoreURLList = config?.Behavior?.IgnoreURLList ?? new List<string>();
+
+            if (!string.IsNullOrEmpty(domain_) && ignoreURLList.Contains(domain_))
+            {
+                matchedRule_ = $"域名精确匹配：{domain_}";
+                return true;
+            }
+
+            var regexList = ignoreURLList.Where(m => Regex.IsMatch(m, @"[\*|\$|\!|\(|\)|\{|\\|\[|\^|\|]")).ToList();
+            foreach (string reg in regexList)
+            {
+                if (RegexHelper.IsMatch(trimmed, reg))
+                {
+                    matchedRule_ = $"自定义正则：{reg}";
+                    return true;
+                }
+            }
+
+            foreach (string reg in _ignoreRegexArr)
+            {
+                if (RegexHelper.IsMatch(trimmed, reg))
+                {
+                    matchedRule_ = $"内置系统规则：{reg}";
+                    return true;
+                }
+            }
+
+            return false;
+        }
     }
 }

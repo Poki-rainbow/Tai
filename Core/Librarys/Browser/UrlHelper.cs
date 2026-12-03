@@ -96,9 +96,7 @@ namespace Core.Librarys.Browser
         /// <returns></returns>
         public static bool IsIndexUrl(string url_)
         {
-            url_ = url_.Replace("http://", string.Empty);
-            url_ = url_.Replace("https://", string.Empty);
-            return url_.IndexOf("/") == -1 || url_.Last() == '/';
+            return Uri.TryCreate(url_, UriKind.Absolute, out var uri) && uri.AbsolutePath == "/";
         }
 
         /// <summary>

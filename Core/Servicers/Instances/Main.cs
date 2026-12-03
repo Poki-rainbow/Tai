@@ -6,7 +6,6 @@ using Core.Librarys.Browser.Favicon;
 using Core.Librarys.SQLite;
 using Core.Models;
 using Core.Models.Config;
-using Core.Models.Config.Link;
 using Core.Servicers.Interfaces;
 using System;
 using System.Collections.Generic;
@@ -18,9 +17,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
-using System.Threading;
 using System.Threading.Tasks;
-using System.Timers;
 using System.Windows.Threading;
 
 namespace Core.Servicers.Instances
@@ -37,6 +34,15 @@ namespace Core.Servicers.Instances
         private readonly IAppTimerServicer _appTimer;
         private readonly IWebServer _webServer;
         private readonly IWebData _webData;
+        private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
+        private readonly object _durationQueueLocker = new object();
+        private Task _pendingDurationWrites = Task.CompletedTask;
+        private bool _durationQueueStopped;
+        private bool _isRunning;
+        private bool _isExiting;
+        private bool _isPaused;
+        private DateTime _pauseCutoffTime = DateTime.MinValue;
+        public bool IsPaused => _isPaused;
         //  忽略的进程
         private readonly string[] DefaultIgnoreProcess = new string[] {
             "Tai",
@@ -64,6 +70,7 @@ namespace Core.Servicers.Instances
 
         public event EventHandler OnUpdateTime;
         public event EventHandler OnStarted;
+        public event EventHandler OnPauseStateChanged;
 
         /// <summary>
         /// 忽略进程缓存列表
@@ -159,14 +166,13 @@ namespace Core.Servicers.Instances
 
 
 
+            if (_isExiting) return;
+
             //  加载应用配置（确保配置文件最先加载
             appConfig.Load();
             config = appConfig.GetConfig();
             UpdateConfigIgnoreProcess();
             UpdateConfigProcessWhiteList();
-
-            //  初始化过滤器
-            _webFilter.Init();
 
             //  启动主服务
             Start();
@@ -175,28 +181,138 @@ namespace Core.Servicers.Instances
         }
         public void Start()
         {
+            if (_isRunning || _isExiting || _isPaused) return;
+
+            _isRunning = true;
             //  appTimer必须比Observer先启动*
             _appTimer.Start();
             appObserver.Start();
-            if (config.General.IsWebEnabled)
-            {
-                _webServer.Start();
-            }
             if (config.Behavior.IsSleepWatch)
             {
                 //  启动睡眠监测
                 sleepdiscover.Start();
             }
         }
-        public void Stop()
+        public void Pause()
         {
+            if (!_dispatcher.CheckAccess())
+            {
+                if (!_dispatcher.HasShutdownStarted)
+                {
+                    _dispatcher.Invoke(Pause);
+                }
+                return;
+            }
+
+            if (_isExiting || _isPaused) return;
+
+            _isPaused = true;
+            _pauseCutoffTime = DateTime.Now;
+
+            // 先通知浏览器扩展结算暂停前的最后一段浏览时长，再延迟停掉 WebServer 避免丢失在途上报
+            _webServer?.SendMsg("sleep");
+            StopAppTrackingOnly();
+
+            var cutoff = _pauseCutoffTime;
+            Task.Delay(2000).ContinueWith(_ =>
+            {
+                if (_isPaused && _pauseCutoffTime == cutoff && !_dispatcher.HasShutdownStarted)
+                {
+                    _dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (_isPaused && _pauseCutoffTime == cutoff)
+                        {
+                            _webServer.Stop();
+                        }
+                    }));
+                }
+            });
+
+            OnPauseStateChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        private void StopAppTrackingOnly()
+        {
+            if (!_isRunning) return;
+
+            _isRunning = false;
             appObserver.Stop();
             _appTimer.Stop();
-            _webServer.Stop();
+            QueueAppDuration(_appTimer.FlushCurrentDuration());
         }
+
+        public void Resume()
+        {
+            if (!_dispatcher.CheckAccess())
+            {
+                if (!_dispatcher.HasShutdownStarted)
+                {
+                    _dispatcher.Invoke(Resume);
+                }
+                return;
+            }
+
+            if (_isExiting || !_isPaused) return;
+
+            _isPaused = false;
+            _pauseCutoffTime = DateTime.MinValue;
+            if (sleepStatus != SleepStatus.Sleep)
+            {
+                Start();
+                _webServer?.SendMsg("wake");
+            }
+            OnPauseStateChanged?.Invoke(this, EventArgs.Empty);
+        }
+        public void Stop()
+        {
+            if (!_isRunning) return;
+
+            _isRunning = false;
+            appObserver.Stop();
+            _appTimer.Stop();
+            try
+            {
+                QueueAppDuration(_appTimer.FlushCurrentDuration());
+            }
+            finally
+            {
+                _webServer.Stop();
+            }
+        }
+
         public void Exit()
         {
-            appObserver?.Stop();
+            if (_isExiting) return;
+
+            _isExiting = true;
+            sleepdiscover.SleepStatusChanged -= Sleepdiscover_SleepStatusChanged;
+            try
+            {
+                Stop();
+            }
+            finally
+            {
+                try
+                {
+                    FlushAndStop();
+                }
+                finally
+                {
+                    sleepdiscover.Stop();
+                }
+            }
+        }
+
+        private void FlushAndStop()
+        {
+            Task pendingWrites;
+            lock (_durationQueueLocker)
+            {
+                _durationQueueStopped = true;
+                pendingWrites = _pendingDurationWrites;
+            }
+
+            pendingWrites.GetAwaiter().GetResult();
         }
 
         /// <summary>
@@ -242,6 +358,17 @@ namespace Core.Servicers.Instances
 
         private void Sleepdiscover_SleepStatusChanged(Enums.SleepStatus sleepStatus)
         {
+            if (!_dispatcher.CheckAccess())
+            {
+                if (!_dispatcher.HasShutdownStarted)
+                {
+                    _dispatcher.Invoke(() => Sleepdiscover_SleepStatusChanged(sleepStatus));
+                }
+                return;
+            }
+
+            if (_isExiting) return;
+
             this.sleepStatus = sleepStatus;
 
             Logger.Info($"[{sleepStatus}]");
@@ -254,18 +381,17 @@ namespace Core.Servicers.Instances
                 _webServer?.SendMsg("sleep");
                 //  停止服务
                 Stop();
-
-                //  更新时间
-                UpdateAppDuration();
             }
             else
             {
                 //  从睡眠状态唤醒
                 Debug.WriteLine("从睡眠状态唤醒");
 
-                _webServer?.SendMsg("wake");
-
-                Start();
+                if (!_isPaused)
+                {
+                    _webServer?.SendMsg("wake");
+                    Start();
+                }
             }
         }
 
@@ -371,44 +497,6 @@ namespace Core.Servicers.Instances
             return true;
         }
 
-        private void HandleLinks(string processName, int seconds, DateTime time)
-        {
-            Task.Run(() =>
-            {
-                try
-                {
-                    List<LinkModel> links = config.Links != null ? config.Links : new List<LinkModel>();
-                    foreach (LinkModel link in links)
-                    {
-                        if (link.ProcessList != null
-                            && link.ProcessList.Count >= 2
-                            && link.ProcessList.Contains(processName))
-                        {
-                            //  属于关联进程
-                            foreach (string linkProcess in link.ProcessList)
-                            {
-                                if (linkProcess != processName)
-                                {
-                                    if (IsProcessRuning(linkProcess))
-                                    {
-                                        //  同步更新
-                                        data.UpdateAppDuration(linkProcess, seconds, time);
-                                    }
-
-                                }
-                            }
-                            break;
-                        }
-                    }
-
-                }
-                catch (Exception ex)
-                {
-                    Logger.Error(ex.Message + "，关联进程更新错误，Process Name: " + processName + "，Time: " + seconds);
-                }
-            });
-        }
-
         #region 判断进程是否在运行中
         /// <summary>
         /// 判断进程是否在运行中
@@ -417,8 +505,12 @@ namespace Core.Servicers.Instances
         /// <returns></returns>
         private bool IsProcessRuning(string processName)
         {
-            Process[] process = Process.GetProcessesByName(processName);
-            return process != null && process.Length > 0;
+            Process[] processes = Process.GetProcessesByName(processName);
+            foreach (Process process in processes)
+            {
+                process.Dispose();
+            }
+            return processes.Length > 0;
         }
         #endregion
 
@@ -428,52 +520,122 @@ namespace Core.Servicers.Instances
         /// </summary>
         private void HandleWebServiceConfig()
         {
-            if (config == null)
+            // 网页统计功能已移除，保持 WebSocket 服务关闭
+            _webServer?.Stop();
+        }
+
+        public bool TestIgnoreApp(string input, out string matchedRule)
+        {
+            matchedRule = string.Empty;
+            if (string.IsNullOrWhiteSpace(input))
             {
-                return;
+                matchedRule = "输入为空（默认忽略）";
+                return true;
             }
 
-            if (config.General.IsWebEnabled)
+            string trimmed = input.Trim().Trim('"');
+            string processName = trimmed;
+            string filePath = trimmed;
+
+            if (trimmed.Contains("\\") || trimmed.Contains("/"))
             {
-                _webServer.Start();
+                try
+                {
+                    processName = Path.GetFileNameWithoutExtension(trimmed);
+                }
+                catch { }
             }
-            else
+            else if (trimmed.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
             {
-                _webServer.Stop();
+                processName = trimmed.Substring(0, trimmed.Length - 4);
             }
+
+            if (DefaultIgnoreProcess.Contains(processName))
+            {
+                matchedRule = $"内置系统进程：{processName}";
+                return true;
+            }
+
+            var currentConfig = appConfig.GetConfig();
+            var ignoreList = currentConfig?.Behavior?.IgnoreProcessList ?? new List<string>();
+            var plainIgnores = ignoreList.Where(m => !IsRegex(m)).ToList();
+            var regexIgnores = ignoreList.Where(m => IsRegex(m)).ToList();
+
+            if (plainIgnores.Contains(processName))
+            {
+                matchedRule = $"忽略应用名称：{processName}";
+                return true;
+            }
+
+            foreach (string reg in regexIgnores)
+            {
+                if (RegexHelper.IsMatch(processName, reg) || RegexHelper.IsMatch(filePath, reg))
+                {
+                    matchedRule = $"忽略应用正则：{reg}";
+                    return true;
+                }
+            }
+
+            if (currentConfig?.Behavior?.IsWhiteList == true &&
+                currentConfig.Behavior.ProcessWhiteList != null &&
+                currentConfig.Behavior.ProcessWhiteList.Count > 0)
+            {
+                var whiteNames = currentConfig.Behavior.ProcessWhiteList.Where(m => !IsRegex(m)).ToList();
+                var whiteRegexes = currentConfig.Behavior.ProcessWhiteList.Where(m => IsRegex(m)).ToList();
+                bool isWhite = whiteNames.Contains(processName);
+                if (!isWhite)
+                {
+                    foreach (string reg in whiteRegexes)
+                    {
+                        if (RegexHelper.IsMatch(processName, reg) || RegexHelper.IsMatch(filePath, reg))
+                        {
+                            isWhite = true;
+                            break;
+                        }
+                    }
+                }
+                if (!isWhite)
+                {
+                    matchedRule = "已开启应用白名单，且未命中白名单规则";
+                    return true;
+                }
+            }
+
+            return false;
         }
         #endregion
 
         private void _appTimer_OnAppDurationUpdated(object sender, Event.AppDurationUpdatedEventArgs e)
         {
-            UpdateAppDuration(e);
+            QueueAppDuration(e);
         }
 
-        private void UpdateAppDuration()
-        {
-            UpdateAppDuration(_appTimer.GetAppDuration());
-        }
-        private void UpdateAppDuration(AppDurationUpdatedEventArgs e)
+        private void QueueAppDuration(AppDurationUpdatedEventArgs e)
         {
             if (e == null) return;
 
             try
             {
                 var app = e.App;
-                int duration = e.Duration;
-                DateTime startTime = e.ActiveTime;
-
-                bool isCheck = IsCheckApp(app.Process, app.Description, app.ExecutablePath);
-                if (isCheck)
+                if (!IsCheckApp(app.Process, app.Description, app.ExecutablePath))
                 {
-                    //  更新统计时长
-                    data.UpdateAppDuration(app.Process, duration, startTime);
-                    //  关联进程更新
-                    HandleLinks(app.Process, duration, startTime);
-                    OnUpdateTime?.Invoke(this, null);
-                    //  自动分类
-                    DispatchCateogry(app.Process, app.ExecutablePath);
+                    return;
                 }
+
+                var link = config.Links?.FirstOrDefault(item => item.ProcessList != null &&
+                    item.ProcessList.Count >= 2 && item.ProcessList.Contains(app.Process));
+                var linkedProcesses = link?.ProcessList.Where(process => process != app.Process).ToArray();
+
+                lock (_durationQueueLocker)
+                {
+                    if (_durationQueueStopped) return;
+
+                    _pendingDurationWrites = _pendingDurationWrites.ContinueWith(
+                        _ => PersistAppDuration(e, linkedProcesses), TaskScheduler.Default);
+                }
+
+                //  自动分类
+                DispatchCateogry(app.Process, app.ExecutablePath);
             }
             catch (Exception ex)
             {
@@ -481,9 +643,58 @@ namespace Core.Servicers.Instances
             }
         }
 
+        private void PersistAppDuration(AppDurationUpdatedEventArgs e, string[] linkedProcesses)
+        {
+            try
+            {
+                data.UpdateAppDuration(e.App.Process, e.Duration, e.ActiveTime);
+                if (linkedProcesses != null)
+                {
+                    foreach (string process in linkedProcesses)
+                    {
+                        if (IsProcessRuning(process))
+                        {
+                            data.UpdateAppDuration(process, e.Duration, e.ActiveTime);
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex.ToString());
+            }
+
+            if (OnUpdateTime != null && !_dispatcher.HasShutdownStarted)
+            {
+                //  退出时 Dispatcher 会等待写入队列，通知只能异步投递。
+                _dispatcher.BeginInvoke(new Action(() => OnUpdateTime?.Invoke(this, null)));
+            }
+        }
+
         #region 浏览器记录
         private void WebSocketEvent_OnWebLog(Models.WebPage.NotifyWeb args)
         {
+            if (_isExiting)
+            {
+                return;
+            }
+            int effectiveDuration = args.Duration;
+            if (_isPaused)
+            {
+                // 允许接收暂停瞬间前已开始的浏览结算（截断至暂停时刻），拒绝暂停后的新上报
+                if (_pauseCutoffTime == DateTime.MinValue ||
+                    args.ActiveDateTime > _pauseCutoffTime ||
+                    (DateTime.Now - _pauseCutoffTime).TotalSeconds > 5)
+                {
+                    return;
+                }
+                int maxDuration = (int)Math.Floor((_pauseCutoffTime - args.ActiveDateTime).TotalSeconds);
+                if (maxDuration <= 0)
+                {
+                    return;
+                }
+                effectiveDuration = Math.Min(args.Duration, maxDuration);
+            }
             try
             {
                 if (_webFilter.IsIgnore(args.Url))
@@ -499,15 +710,25 @@ namespace Core.Servicers.Instances
                     Title = args.Title
                 };
 
-                _webData.AddUrlBrowseTime(site, args.Duration, args.ActiveDateTime);
+                _webData.AddUrlBrowseTime(site, effectiveDuration, args.ActiveDateTime);
 
                 //  处理图标
-                Task.Run(async () =>
+                _ = UpdateFaviconAsync(site, args.Icon);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex.ToString());
+            }
+        }
+        private async Task UpdateFaviconAsync(Models.WebPage.Site site, string icon)
+        {
+            try
+            {
+                string path = await FaviconDownloader.DownloadAsync(icon, ".ico").ConfigureAwait(false);
+                if (!string.IsNullOrEmpty(path))
                 {
-                    string saveName = UrlHelper.GetName(args.Url) + DateTime.Now.ToString("yyyyMM") + ".ico";
-                    string path = await FaviconDownloader.DownloadAsync(args.Icon, saveName);
                     _webData.UpdateUrlFavicon(site, path);
-                });
+                }
             }
             catch (Exception ex)
             {
@@ -552,8 +773,11 @@ namespace Core.Servicers.Instances
                     {
                         //  匹配成功
                         app.Category = mathCategory;
-                        app.CategoryID = mathCategory.ID;
-                        appData.UpdateApp(app);
+                        if (app.CategoryID != mathCategory.ID)
+                        {
+                            app.CategoryID = mathCategory.ID;
+                            appData.UpdateApp(app);
+                        }
                     }
                 }
             }

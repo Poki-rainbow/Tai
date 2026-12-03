@@ -1,4 +1,4 @@
-using Core.Librarys;
+﻿using Core.Librarys;
 using Core.Models;
 using Core.Models.Config;
 using Core.Servicers.Instances;
@@ -35,6 +35,7 @@ namespace UI.ViewModels
         public Command RefreshCommand { get; set; }
         private MenuItem _setCategoryMenuItem;
         private MenuItem _whiteListMenuItem;
+        private bool _isDisposed;
         public DetailPageVM(
             IData data,
             MainViewModel main,
@@ -102,6 +103,10 @@ namespace UI.ViewModels
 
 
             await LoadInfo();
+            if (_isDisposed)
+            {
+                return;
+            }
 
             LoadChartData();
 
@@ -498,11 +503,27 @@ namespace UI.ViewModels
                 }
                 return new { Rows = rows, Total = total, Timeline = timeline };
             });
-            if (version != usageLoadVersion) return;
+            if (_isDisposed || version != usageLoadVersion) return;
             UsageSessions = result.Rows;
             UsageTimeline = result.Timeline;
             UsageSummary = "共 " + result.Rows.Count + " 段使用 · 显示时长 " + FormatUsageDuration(result.Total);
             UsageEmptyMessage = result.Rows.Count == 0 ? "此时间范围内暂无超过 1 分钟的使用记录" : "";
+        }
+
+        public override void Dispose()
+        {
+            if (_isDisposed)
+            {
+                return;
+            }
+            _isDisposed = true;
+            inputServicer.OnKeyUpInput -= InputServicer_OnKeyUpInput;
+            PropertyChanged -= DetailPageVM_PropertyChanged;
+            if (AppContextMenu != null)
+            {
+                AppContextMenu.Opened -= AppContextMenu_Opened;
+            }
+            base.Dispose();
         }
         private static string FormatUsageDuration(long seconds)
         {

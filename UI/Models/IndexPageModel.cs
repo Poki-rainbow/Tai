@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -10,6 +10,32 @@ using UI.Controls.Select;
 
 namespace UI.Models
 {
+    public class ActivityBarItem
+    {
+        public string Label { get; set; }
+        public string TooltipText { get; set; }
+        public double BarHeight { get; set; }
+        public string BarColor { get; set; }
+    }
+
+    public class RankedAppItem
+    {
+        public Core.Models.AppModel App { get; set; }
+        public string Name { get; set; }
+        public string IconFile { get; set; }
+        public string DurationText { get; set; }
+        public string PercentText { get; set; }
+        public double ProgressRatio { get; set; }
+        public string BarColor { get; set; }
+    }
+
+    public class CategorySummaryItem
+    {
+        public string Name { get; set; }
+        public string Color { get; set; }
+        public string SummaryText { get; set; }
+    }
+
     public class IndexPageModel : ModelBase
     {
         private ObservableCollection<string> TabbarData_;
@@ -62,6 +88,24 @@ namespace UI.Models
 
         private string UsageTotalTime_;
         public string UsageTotalTime { get { return UsageTotalTime_; } set { UsageTotalTime_ = value; OnPropertyChanged(); } }
+
+        private string PeakSlotText_;
+        public string PeakSlotText { get { return PeakSlotText_; } set { PeakSlotText_ = value; OnPropertyChanged(); } }
+
+        private string ActiveAppCountText_;
+        public string ActiveAppCountText { get { return ActiveAppCountText_; } set { ActiveAppCountText_ = value; OnPropertyChanged(); } }
+
+        private string FocusInsightText_;
+        public string FocusInsightText { get { return FocusInsightText_; } set { FocusInsightText_ = value; OnPropertyChanged(); } }
+
+        private List<ActivityBarItem> ActivityBars_;
+        public List<ActivityBarItem> ActivityBars { get { return ActivityBars_; } set { ActivityBars_ = value; OnPropertyChanged(); } }
+
+        private List<RankedAppItem> TopRankedApps_;
+        public List<RankedAppItem> TopRankedApps { get { return TopRankedApps_; } set { TopRankedApps_ = value; OnPropertyChanged(); } }
+
+        private List<CategorySummaryItem> CategorySummaries_;
+        public List<CategorySummaryItem> CategorySummaries { get { return CategorySummaries_; } set { CategorySummaries_ = value; OnPropertyChanged(); } }
 
 
         private List<ChartsDataModel> WeekData_;

@@ -11,7 +11,9 @@ const WSURL = 'ws://127.0.0.1:8908/TaiWebSentry';
 
 let webSocket = null;
 let isConnected = false;
-let isChromeFocused = true;
+let isChromeFocused = false;
+let focusedWindowId = chrome.windows.WINDOW_ID_NONE;
+let focusSyncSeq = 0;
 let autoReConnectIntervalId = null;
 //  是否处于睡眠状态（来源Tai通知）
 let isSleep = false;
@@ -62,6 +64,7 @@ function connect() {
         else if (event.data === 'wake') {
             isSleep = false;
             console.log("唤醒");
+            syncFocusedWindow();
         }
 
     };
@@ -121,22 +124,28 @@ function keepAlive() {
 
 //  Chrome functions
 
-//  监听Chrome选项卡切换事件
-chrome.tabs.onActivated.addListener(async function
-    (e) {
-    const tab = await getTab(e.tabId);
-    onActivePage(tab);
-}
-);
+//  监听Chrome窗口焦点切换事件
+chrome.windows.onFocusChanged.addListener(function (windowId) {
+    syncFocusedWindow(windowId);
+});
 
-//  监听Chrome选项卡更新事件
-chrome.tabs.onUpdated.addListener(function
-    (tabId, changeInfo, tab) {
-    if (changeInfo.status == 'complete' && tab.active) {
+//  监听Chrome选项卡切换事件
+chrome.tabs.onActivated.addListener(async function (e) {
+    if (!isChromeFocused || e.windowId !== focusedWindowId) {
+        return;
+    }
+    const tab = await getTab(e.tabId);
+    if (tab && tab.active && tab.windowId === focusedWindowId) {
         onActivePage(tab);
     }
-}
-);
+});
+
+//  监听Chrome选项卡更新事件
+chrome.tabs.onUpdated.addListener(function (tabId, changeInfo, tab) {
+    if (changeInfo.status == 'complete' && tab && tab.active && isChromeFocused && tab.windowId === focusedWindowId) {
+        onActivePage(tab);
+    }
+});
 
 /**
  * 通过TabId获取Tab
@@ -144,42 +153,53 @@ chrome.tabs.onUpdated.addListener(function
  * @returns Tab
  */
 function getTab(tabId) {
-    return new Promise((resolve, reject) => {
+    return new Promise((resolve) => {
         chrome.tabs.get(
             tabId,
             function (e) {
+                if (chrome.runtime.lastError) {
+                    resolve(null);
+                    return;
+                }
                 resolve(e);
             }
-        )
+        );
     });
 }
 
 /**
- * 指示当前浏览器是否处于焦点中
- * @returns 焦点中返回true
+ * 获取当前真实获得焦点的Chrome窗口
+ * @returns Focused Window 或 null
  */
-function isFocused() {
-    return new Promise((resolve, reject) => {
-        chrome.windows.getCurrent(function (w) {
-            resolve(w.focused);
+function getFocusedWindow() {
+    return new Promise((resolve) => {
+        chrome.windows.getLastFocused({ populate: false }, function (w) {
+            if (chrome.runtime.lastError || !w || !w.focused || w.id === chrome.windows.WINDOW_ID_NONE) {
+                resolve(null);
+                return;
+            }
+            resolve(w);
         });
     });
-
 }
 
 /**
- * 获取当前焦点Tab
- * @returns Tab Obj
+ * 获取指定焦点窗口的活动Tab
+ * @param {Number} windowId 焦点窗口ID
+ * @returns Tab Obj 或 null
  */
-function getCurrentTab() {
-    return new Promise((resolve, reject) => {
-        chrome.tabs.query({ active: true }, function (tab) {
-            if (tab && tab.length > 0) {
-                resolve(tab[0]);
+function getCurrentTab(windowId) {
+    return new Promise((resolve) => {
+        if (windowId === undefined || windowId === null || windowId === chrome.windows.WINDOW_ID_NONE) {
+            resolve(null);
+            return;
+        }
+        chrome.tabs.query({ active: true, windowId }, function (tabs) {
+            if (chrome.runtime.lastError || !tabs || tabs.length === 0) {
+                resolve(null);
+                return;
             }
-            else {
-                reject(tab);
-            }
+            resolve(tabs[0]);
         });
     });
 }
@@ -279,30 +299,58 @@ function calDuration() {
 }
 
 /**
+ * 同步当前获得焦点的窗口与活动标签页
+ * @param {Number} [windowIdHint] 来自 onFocusChanged 的窗口ID
+ */
+async function syncFocusedWindow(windowIdHint) {
+    const seq = ++focusSyncSeq;
+    let targetWindowId = chrome.windows.WINDOW_ID_NONE;
+    if (typeof windowIdHint === 'number') {
+        targetWindowId = windowIdHint;
+    }
+    else {
+        const focusedWin = await getFocusedWindow();
+        if (seq !== focusSyncSeq) {
+            return;
+        }
+        targetWindowId = focusedWin ? focusedWin.id : chrome.windows.WINDOW_ID_NONE;
+    }
+
+    if (targetWindowId === chrome.windows.WINDOW_ID_NONE) {
+        focusedWindowId = chrome.windows.WINDOW_ID_NONE;
+        if (isChromeFocused) {
+            isChromeFocused = false;
+            calDuration();
+            console.warn("更新时间");
+        }
+        return;
+    }
+
+    const windowChanged = !isChromeFocused || focusedWindowId !== targetWindowId;
+    isChromeFocused = true;
+    focusedWindowId = targetWindowId;
+
+    if (windowChanged || !activePage || !activePage.url) {
+        const tab = await getCurrentTab(targetWindowId);
+        if (seq !== focusSyncSeq) {
+            return;
+        }
+        if (tab && isChromeFocused && focusedWindowId === targetWindowId) {
+            onActivePage(tab);
+            console.warn("重置统计");
+        }
+    }
+}
+
+/**
  * 启动焦点监听（用于检测用户是否处于浏览器中
  */
 function startWatchFocus() {
     console.log("开始监听焦点");
+    syncFocusedWindow();
     setInterval(
-        async () => {
-            const focused = await isFocused();
-            if (focused) {
-                if (!isChromeFocused) {
-                    isChromeFocused = true;
-                    //  重置统计
-                    const tab = await getCurrentTab();
-                    onActivePage(tab);
-                    console.warn("重置统计")
-                }
-            }
-            else {
-                if (isChromeFocused) {
-                    isChromeFocused = false;
-                    //  更新时间
-                    calDuration();
-                    console.warn("更新时间")
-                }
-            }
+        () => {
+            syncFocusedWindow();
         },
         FOCUSED_CHECK_MS
     );

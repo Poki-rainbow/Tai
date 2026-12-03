@@ -38,15 +38,9 @@ namespace UI.Servicers
 
         private void AppConfig_ConfigChanged(Core.Models.Config.ConfigModel oldConfig, Core.Models.Config.ConfigModel newConfig)
         {
-            if (oldConfig.General.Theme != newConfig.General.Theme)
-            {
-                LoadTheme(themeOptions[newConfig.General.Theme]);
-                OnThemeChanged?.Invoke(this, EventArgs.Empty);
-            }
-
             if (oldConfig.General.ThemeColor != newConfig.General.ThemeColor)
             {
-                LoadTheme(themeOptions[newConfig.General.Theme], true);
+                LoadTheme("Light", true);
                 OnThemeChanged?.Invoke(this, EventArgs.Empty);
             }
 
@@ -58,15 +52,12 @@ namespace UI.Servicers
         }
         public void Init()
         {
-            LoadTheme(themeOptions[appConfig.GetConfig().General.Theme]);
+            LoadTheme("Light");
         }
         public void LoadTheme(string themeName, bool isRefresh = false)
         {
-            if (string.IsNullOrEmpty(themeName))
-            {
-                //  设置默认主题
-                themeName = themeOptions[0];
-            }
+            // 固定为纯浅色模式
+            themeName = "Light";
 
             if (themeName == this.themeName && !isRefresh)
             {

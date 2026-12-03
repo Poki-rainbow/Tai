@@ -68,7 +68,6 @@ namespace Core.Servicers.Instances
                     var app = db.App.FirstOrDefault(c => c.ID.Equals(app_.ID));
                     if (app != null)
                     {
-                        app.TotalTime = app_.TotalTime;
                         app.IconFile = app_.IconFile;
                         app.Name = app_.Name;
                         app.Description = app_.Description;
@@ -77,12 +76,15 @@ namespace Core.Servicers.Instances
                         app.Alias = app_.Alias;
                         db.SaveChanges();
                     }
-                    _databse.CloseWriter();
                 }
             }
             catch (Exception e)
             {
                 Logger.Error(e.ToString());
+            }
+            finally
+            {
+                _databse.CloseWriter();
             }
         }
         public AppModel GetApp(string name)
@@ -119,12 +121,15 @@ namespace Core.Servicers.Instances
 
                             _apps.Add(app);
                         }
-                        _databse.CloseWriter();
                     }
                 }
                 catch (Exception e)
                 {
                     Logger.Error(e.ToString());
+                }
+                finally
+                {
+                    _databse.CloseWriter();
                 }
             }
         }

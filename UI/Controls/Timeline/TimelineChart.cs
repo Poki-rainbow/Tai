@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -52,6 +52,14 @@ namespace UI.Controls.Timeline
         public static readonly DependencyProperty OpenAppCommandProperty = DependencyProperty.Register(
             "OpenAppCommand", typeof(ICommand), typeof(TimelineChart));
 
+        public ICommand SelectSessionCommand
+        {
+            get { return (ICommand)GetValue(SelectSessionCommandProperty); }
+            set { SetValue(SelectSessionCommandProperty, value); }
+        }
+        public static readonly DependencyProperty SelectSessionCommandProperty = DependencyProperty.Register(
+            "SelectSessionCommand", typeof(ICommand), typeof(TimelineChart));
+
         protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
         {
             base.OnMouseLeftButtonUp(e);
@@ -61,7 +69,14 @@ namespace UI.Controls.Timeline
         private bool OpenAppAt(Point point)
         {
             var hit = _hitItems.LastOrDefault(m => m.Rect.Contains(point));
-            if (hit == null || OpenAppCommand == null || !OpenAppCommand.CanExecute(hit.Session.AppID)) return false;
+            if (hit == null) return false;
+            if (!hit.IsLabel && SelectSessionCommand != null && SelectSessionCommand.CanExecute(hit.Session))
+            {
+                CloseHoverTip();
+                SelectSessionCommand.Execute(hit.Session);
+                return true;
+            }
+            if (OpenAppCommand == null || !OpenAppCommand.CanExecute(hit.Session.AppID)) return false;
             CloseHoverTip();
             OpenAppCommand.Execute(hit.Session.AppID);
             return true;
@@ -85,6 +100,15 @@ namespace UI.Controls.Timeline
             "EndDate", typeof(DateTime), typeof(TimelineChart),
             new FrameworkPropertyMetadata(DateTime.Now.Date, FrameworkPropertyMetadataOptions.AffectsRender));
 
+        public string EmptyText
+        {
+            get { return (string)GetValue(EmptyTextProperty); }
+            set { SetValue(EmptyTextProperty, value); }
+        }
+        public static readonly DependencyProperty EmptyTextProperty = DependencyProperty.Register(
+            "EmptyText", typeof(string), typeof(TimelineChart),
+            new FrameworkPropertyMetadata("这一天还没有精确的应用使用记录", FrameworkPropertyMetadataOptions.AffectsRender));
+
         protected override void OnRender(DrawingContext dc)
         {
             base.OnRender(dc);
@@ -95,14 +119,17 @@ namespace UI.Controls.Timeline
             DateTime day = EndDate.Date;
             DateTime nextDay = day.AddDays(1);
             var sessions = (Data ?? Enumerable.Empty<TimelineSessionItem>())
-                .Where(m => m.EndTime > day && m.StartTime < nextDay && m.Duration > 0)
+                .Where(m => m.EndTime > day && m.StartTime < nextDay && m.Duration > 0 && m.EndTime > m.StartTime)
+                .Select(m => ClipToDay(m, day, nextDay))
+                .Where(m => m != null && m.Duration > 0)
                 .ToList();
             var foreground = TryFindResource("DefaultTextBrush") as Brush ?? Brushes.DimGray;
             var sub = TryFindResource("SubTextBrush") as Brush ?? Brushes.Gray;
 
             if (sessions.Count == 0)
             {
-                var empty = CreateText("这一天还没有精确的应用使用记录", 13, sub);
+                string emptyText = string.IsNullOrWhiteSpace(EmptyText) ? "这一天还没有精确的应用使用记录" : EmptyText;
+                var empty = CreateText(emptyText, 13, sub);
                 dc.DrawText(empty, new Point(Math.Max(0, (ActualWidth - empty.Width) / 2), 110));
                 return;
             }
@@ -185,6 +212,32 @@ namespace UI.Controls.Timeline
                     });
                 }
             }
+        }
+
+        private static TimelineSessionItem ClipToDay(TimelineSessionItem session, DateTime day, DateTime nextDay)
+        {
+            DateTime clippedStart = session.StartTime < day ? day : session.StartTime;
+            DateTime clippedEnd = session.EndTime > nextDay ? nextDay : session.EndTime;
+            if (clippedEnd <= clippedStart) return null;
+            if (clippedStart == session.StartTime && clippedEnd == session.EndTime) return session;
+
+            double fullSpan = (session.EndTime - session.StartTime).TotalSeconds;
+            double clippedSpan = (clippedEnd - clippedStart).TotalSeconds;
+            int clippedDuration = fullSpan > 0
+                ? (int)Math.Round(Math.Min(session.Duration, fullSpan) * clippedSpan / fullSpan)
+                : 0;
+            if (clippedDuration <= 0) return null;
+
+            return new TimelineSessionItem
+            {
+                AppID = session.AppID,
+                AppName = session.AppName,
+                IconFile = session.IconFile,
+                Color = session.Color,
+                StartTime = clippedStart,
+                EndTime = clippedEnd,
+                Duration = clippedDuration
+            };
         }
 
         private static void ExpandRange(ref double minHour, ref double maxHour)

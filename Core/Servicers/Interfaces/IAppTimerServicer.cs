@@ -27,5 +27,6 @@ namespace Core.Servicers.Interfaces
         /// </summary>
         /// <returns></returns>
         AppDurationUpdatedEventArgs GetAppDuration();
+        AppDurationUpdatedEventArgs FlushCurrentDuration();
     }
 }

@@ -11,7 +11,6 @@ using System.Management;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
-using System.Threading;
 using System.Threading.Tasks;
 
 namespace Core.Servicers.Instances
@@ -27,6 +26,7 @@ namespace Core.Servicers.Instances
         public static extern bool QueryFullProcessImageName([In] IntPtr hProcess, [In] int dwFlags, [Out] StringBuilder lpExeName, ref int lpdwSize);
         public const int PROCESS_QUERY_INFORMATION = 0x0400;
         public const int PROCESS_VM_READ = 0x0010;
+        private const int PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
 
         [DllImport("psapi.dll", SetLastError = true)]
         public static extern uint GetModuleBaseName(IntPtr hProcess, IntPtr hModule, [Out] StringBuilder lpBaseName, ref uint nSize);
@@ -67,7 +67,6 @@ namespace Core.Servicers.Instances
         #endregion
 
         private Dictionary<string, AppInfo> _apps;
-        private int _outTime = 5000;
         //private string _windowsVersionName;
         public AppManager()
         {
@@ -80,15 +79,12 @@ namespace Core.Servicers.Instances
             try
             {
                 AppInfo app;
-                var sw = Stopwatch.StartNew();
                 GetWindowThreadProcessId(hwnd_, out int processId);
-                sw = Stopwatch.StartNew();
                 string processName = GetAppProcessName(processId);
                 string executablePath = string.Empty;
                 string description = string.Empty;
                 AppType appType = AppType.Win32;
 
-                sw = Stopwatch.StartNew();
                 if (string.IsNullOrEmpty(processName))
                 {
                     return AppInfo.Empty;
@@ -104,40 +100,21 @@ namespace Core.Servicers.Instances
                     executablePath = GetUWPAPPExecutablePath(hwnd_, (uint)processId);
                     appType = AppType.UWP;
 
-                    if (string.IsNullOrEmpty(executablePath))
+                    if (string.IsNullOrEmpty(executablePath) && hwnd_ == Win32API.GetForegroundWindow())
                     {
-                        //  刚启动的程序需要延迟获取
-                        int duration = 0;
-                        while (processName == "ApplicationFrameHost")
+                        // 全屏应用可能没有属于自身进程的子窗口，尝试读取当前焦点。
+                        int pid = GetFullScreenUWPPID();
+                        if (pid > 0 && pid != processId)
                         {
-                            Thread.Sleep(100);
-                            duration += 100;
-                            if (duration >= _outTime)
-                            {
-                                break;
-                            }
-                            executablePath = GetUWPAPPExecutablePath(hwnd_, (uint)processId);
-
-                            if (string.IsNullOrEmpty(executablePath))
-                            {
-                                //  可能是全屏状态
-                                int pid = GetFullScreenUWPPID();
-                                string name = GetAppProcessName(pid);
-
-                                processName = string.IsNullOrEmpty(name) ? processName : name;
-                                executablePath = GetAppExecutablePath(pid);
-                                processId = pid;
-                            }
-                            else
-                            {
-                                processName = Path.GetFileNameWithoutExtension(executablePath);
-                            }
+                            executablePath = GetAppExecutablePath(pid);
+                            processId = pid;
                         }
                     }
-                    else
+                    if (string.IsNullOrEmpty(executablePath))
                     {
-                        processName = Path.GetFileNameWithoutExtension(executablePath);
+                        return AppInfo.Empty;
                     }
+                    processName = Path.GetFileNameWithoutExtension(executablePath);
                 }
                 //else if (_windowsVersionName.Contains("Windows 7") && processName == "dllhost")
                 //{
@@ -149,15 +126,21 @@ namespace Core.Servicers.Instances
                     executablePath = GetAppExecutablePath(processId);
                 }
 
-                if (!string.IsNullOrEmpty(executablePath))
+                appType = IsSystemComponent(processName, hwnd_) ? AppType.SystemComponent : AppType.Win32;
+                if (appType != AppType.SystemComponent && !string.IsNullOrEmpty(executablePath))
                 {
-                    FileVersionInfo info = FileVersionInfo.GetVersionInfo(executablePath);
-                    description = info.FileDescription;
+                    try
+                    {
+                        description = FileVersionInfo.GetVersionInfo(executablePath).FileDescription;
+                    }
+                    catch (FileNotFoundException)
+                    {
+                        // 版本描述不是识别前台应用所必需的信息。
+                    }
                 }
 
-                appType = IsSystemComponent(processName, hwnd_) ? AppType.SystemComponent : AppType.Win32;
                 app = new AppInfo(hwnd_, processId, processName, description, executablePath, appType);
-                if (processName != "explorer" && !_apps.ContainsKey(processName))
+                if (processName != "explorer" && !string.IsNullOrEmpty(executablePath) && !_apps.ContainsKey(processName))
                 {
                     _apps.Add(processName, app);
                 }
@@ -172,23 +155,32 @@ namespace Core.Servicers.Instances
 
         private string GetAppProcessName(int processId_)
         {
-            Process process = Process.GetProcessById(processId_);
-            return process.ProcessName;
+            using (Process process = Process.GetProcessById(processId_))
+            {
+                return process.ProcessName;
+            }
         }
 
         private string GetAppExecutablePath(int processId_)
         {
-            IntPtr processHandle = IntPtr.Zero;
-            processHandle = OpenProcess(0x001F0FFF, false, processId_);
-            string executablePath = string.Empty;
-            if (processHandle != IntPtr.Zero)
+            IntPtr processHandle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, processId_);
+            if (processHandle == IntPtr.Zero)
             {
-                int MaxPathLength = 4096;
-                var buffer = new StringBuilder(MaxPathLength);
-                QueryFullProcessImageName(processHandle, 0, buffer, ref MaxPathLength);
-                executablePath = buffer.ToString();
+                return string.Empty;
             }
-            return executablePath;
+
+            try
+            {
+                int capacity = 4096;
+                var buffer = new StringBuilder(capacity);
+                return QueryFullProcessImageName(processHandle, 0, buffer, ref capacity)
+                    ? buffer.ToString()
+                    : string.Empty;
+            }
+            finally
+            {
+                CloseHandle(processHandle);
+            }
         }
 
         internal struct WINDOWINFO
@@ -203,28 +195,31 @@ namespace Core.Servicers.Instances
             windowinfo.ownerpid = pID_;
             windowinfo.childpid = windowinfo.ownerpid;
 
-            IntPtr pWindowinfo = Marshal.AllocHGlobal(Marshal.SizeOf(windowinfo));
-
-            Marshal.StructureToPtr(windowinfo, pWindowinfo, false);
-
-            Win32API.EnumWindowProc lpEnumFunc = new Win32API.EnumWindowProc(EnumChildWindowsCallback);
-            Win32API.EnumChildWindows(hWnd_, lpEnumFunc, pWindowinfo);
-
-            windowinfo = (WINDOWINFO)Marshal.PtrToStructure(pWindowinfo, typeof(WINDOWINFO));
-            if (windowinfo.childpid == windowinfo.ownerpid)
+            IntPtr pWindowinfo = IntPtr.Zero;
+            try
             {
-                return null;
+                pWindowinfo = Marshal.AllocHGlobal(Marshal.SizeOf(windowinfo));
+                Marshal.StructureToPtr(windowinfo, pWindowinfo, false);
+
+                Win32API.EnumWindowProc lpEnumFunc = new Win32API.EnumWindowProc(EnumChildWindowsCallback);
+                Win32API.EnumChildWindows(hWnd_, lpEnumFunc, pWindowinfo);
+
+                windowinfo = (WINDOWINFO)Marshal.PtrToStructure(pWindowinfo, typeof(WINDOWINFO));
+                if (windowinfo.childpid == windowinfo.ownerpid)
+                {
+                    return null;
+                }
+
+                string executablePath = GetAppExecutablePath((int)windowinfo.childpid);
+                return string.IsNullOrEmpty(executablePath) ? null : executablePath;
             }
-            IntPtr proc;
-            if ((proc = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, false, (int)windowinfo.childpid)) == IntPtr.Zero) return null;
-
-            int capacity = 2000;
-            StringBuilder sb = new StringBuilder(capacity);
-            QueryFullProcessImageName(proc, 0, sb, ref capacity);
-
-            Marshal.FreeHGlobal(pWindowinfo);
-
-            return sb.ToString(0, capacity);
+            finally
+            {
+                if (pWindowinfo != IntPtr.Zero)
+                {
+                    Marshal.FreeHGlobal(pWindowinfo);
+                }
+            }
         }
         private bool EnumChildWindowsCallback(IntPtr hWnd_, IntPtr lParam_)
         {
@@ -233,7 +228,7 @@ namespace Core.Servicers.Instances
             int pID;
             GetWindowThreadProcessId(hWnd_, out pID);
 
-            if (pID != info.ownerpid) info.childpid = (uint)pID;
+            if (pID > 0 && pID != info.ownerpid) info.childpid = (uint)pID;
 
             Marshal.StructureToPtr(info, lParam_, true);
 
@@ -291,6 +286,7 @@ namespace Core.Servicers.Instances
             };
             //  系统进程名称
             string[] sysProcessArr = {
+                "ShellHost",
                 "ShellExperienceHost",
                 "StartMenuExperienceHost",
                 "SearchHost",
@@ -305,7 +301,6 @@ namespace Core.Servicers.Instances
             {
                 //  先通过类名判定
                 string className = Win32API.GetWindowClassName(windowHandle_);
-                Logger.Info($"IsSystemComponent,process:{processName_},className:{className}");
                 if (!string.IsNullOrEmpty(className))
                 {
                     isSys = sysClassNameArr.Contains(className);
