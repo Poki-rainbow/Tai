@@ -22,6 +22,8 @@ namespace UI.Servicers
         //  状态栏图标菜单
         private ContextMenu _contextMenu;
         private MenuItem _pauseMenuItem;
+        private MenuItem _timedPauseMenuItem;
+        private DispatcherTimer _timedPauseTimer;
         private DateTime _lastTooltipUpdateTime = DateTime.MinValue;
         private int _tooltipVersion;
 
@@ -120,22 +122,47 @@ namespace UI.Servicers
             mainWindowMenuItem.Header = "主界面";
             mainWindowMenuItem.Click += MainWindowMenuItem_Click;
 
-            _pauseMenuItem = new MenuItem();
-            _pauseMenuItem.Header = "暂停统计";
-            _pauseMenuItem.Click += PauseMenuItem_Click;
-
             var exitMenuItem = new MenuItem();
             exitMenuItem.Header = "退出";
             exitMenuItem.Click += ExitMenuItem_Click;
 
             _contextMenu.Items.Add(mainWindowMenuItem);
-            _contextMenu.Items.Add(_pauseMenuItem);
             _contextMenu.Items.Add(exitMenuItem);
 
         }
 
+        private void StartTimedPause(int minutes)
+        {
+            CancelTimedPause();
+            _main.Pause();
+            _timedPauseTimer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromMinutes(minutes)
+            };
+            _timedPauseTimer.Tick += (s, e) =>
+            {
+                CancelTimedPause();
+                if (_main.IsPaused)
+                {
+                    _main.Resume();
+                }
+            };
+            _timedPauseTimer.Start();
+            _mainVM.Info($"已暂停统计，将在 {minutes} 分钟后自动恢复");
+        }
+
+        private void CancelTimedPause()
+        {
+            if (_timedPauseTimer != null)
+            {
+                _timedPauseTimer.Stop();
+                _timedPauseTimer = null;
+            }
+        }
+
         private void PauseMenuItem_Click(object sender, RoutedEventArgs e)
         {
+            CancelTimedPause();
             if (_main.IsPaused)
             {
                 _main.Resume();
@@ -166,13 +193,22 @@ namespace UI.Servicers
             if (_statusBarIcon == null || AppState.IsLoading) return;
 
             bool isPaused = _main.IsPaused;
+            bool isSleeping = _main.IsSleeping;
+            if (!isPaused)
+            {
+                CancelTimedPause();
+            }
             if (updateIconAndMenu)
             {
                 if (_pauseMenuItem != null)
                 {
                     _pauseMenuItem.Header = isPaused ? "恢复统计" : "暂停统计";
                 }
-                SetIcon(isPaused ? IconType.Busy : IconType.Normal);
+                if (_timedPauseMenuItem != null)
+                {
+                    _timedPauseMenuItem.Visibility = isPaused ? Visibility.Collapsed : Visibility.Visible;
+                }
+                SetIcon((isPaused || isSleeping) ? IconType.Busy : IconType.Normal);
             }
 
             _lastTooltipUpdateTime = DateTime.Now;
@@ -191,9 +227,11 @@ namespace UI.Servicers
                 {
                     if (version != _tooltipVersion || _statusBarIcon == null || AppState.IsLoading) return;
                     bool currentPaused = _main.IsPaused;
+                    bool currentSleeping = _main.IsSleeping;
+                    string stateLabel = currentPaused ? "已暂停" : (currentSleeping ? "空闲暂挂" : "统计中");
                     string tip = string.IsNullOrEmpty(todayText)
-                        ? (currentPaused ? "Tai · 已暂停" : "Tai · 统计中")
-                        : (currentPaused ? $"Tai · 已暂停（今日 {todayText}）" : $"Tai · 统计中（今日 {todayText}）");
+                        ? $"Tai · {stateLabel}"
+                        : $"Tai · {stateLabel}（今日 {todayText}）";
                     if (tip.Length > 63)
                     {
                         tip = tip.Substring(0, 63);
@@ -242,8 +280,12 @@ namespace UI.Servicers
                         iconName = "tai32";
                         break;
                 }
-                Stream iconStream = Application.GetResourceStream(new Uri($"pack://application:,,,/Tai;component/Resources/Icons/{iconName}.ico")).Stream;
-                _statusBarIcon.Icon = new Icon(iconStream);
+                using (Stream iconStream = Application.GetResourceStream(new Uri($"pack://application:,,,/Tai;component/Resources/Icons/{iconName}.ico")).Stream)
+                {
+                    var oldIcon = _statusBarIcon.Icon;
+                    _statusBarIcon.Icon = new Icon(iconStream);
+                    oldIcon?.Dispose();
+                }
             }
             catch (Exception ex)
             {
@@ -290,7 +332,14 @@ namespace UI.Servicers
 
         private void ExitApp()
         {
-            _statusBarIcon.Visible = false;
+            if (_statusBarIcon != null)
+            {
+                _statusBarIcon.Visible = false;
+                var oldIcon = _statusBarIcon.Icon;
+                _statusBarIcon.Dispose();
+                oldIcon?.Dispose();
+                _statusBarIcon = null;
+            }
 
             try
             {

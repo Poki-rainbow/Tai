@@ -69,9 +69,12 @@ namespace UI.Controls.Select
         private static void onDateChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
             var control = d as DateSelect;
+            if (control == null) return;
             control.Year = control.Date.Year;
             control.Month = control.Date.Month;
             control.SelectedDay = control.Date.Date;
+            control.UpdateDateStr();
+            control.UpdateDays();
         }
 
         public int Year
@@ -135,26 +138,13 @@ namespace UI.Controls.Select
         public static readonly DependencyProperty IsOpenProperty =
             DependencyProperty.Register("IsOpen",
                 typeof(bool),
-                typeof(DateSelect), new PropertyMetadata(new PropertyChangedCallback(OnPropertyChanged)));
+                typeof(DateSelect), new PropertyMetadata(false));
 
-        private static void OnPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-        {
-            var control = d as DateSelect;
-            if (e.Property == IsOpenProperty)
-            {
-                control.HandleHook();
-            }
-        }
-
-        private Win32API.LowLevelKeyboardProc mouseProc;
-        private static IntPtr hookMouseID = IntPtr.Zero;
-        private IntPtr hook;
         public Command ShowSelectCommand { get; set; }
         public Command SetYearCommand { get; set; }
         public Command SetMonthCommand { get; set; }
         public Command DoneCommand { get; set; }
 
-        private bool IsFirstClick = false;
         private Border SelectContainer;
         private DateTime SelectedDay;
         public DateSelect()
@@ -166,74 +156,10 @@ namespace UI.Controls.Select
             SetMonthCommand = new Command(new Action<object>(OnSetMonth));
             DoneCommand = new Command(new Action<object>(OnDone));
 
-
             Year = Date.Year;
             Month = Date.Month;
-
-            //Day = new DayModel()
-            //{
-            //    Day = Date.Date,
-            //};
-
             SelectedDay = Date.Date;
-            mouseProc = HookCallback;
-
-            Unloaded += DateSelect_Unloaded;
             MouseLeftButtonUp += Select_MouseLeftButtonUp;
-        }
-
-
-
-        private void DateSelect_Unloaded(object sender, RoutedEventArgs e)
-        {
-            Win32API.UnhookWindowsHookEx(hook);
-        }
-
-        private void HandleHook()
-        {
-            if (IsOpen)
-            {
-                //  设置键盘钩子
-                hook = Win32API.SetMouseHook(mouseProc);
-            }
-            else
-            {
-                Win32API.UnhookWindowsHookEx(hook);
-            }
-        }
-        private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
-        {
-
-            if (nCode >= 0)
-            {
-                if (wParam == (IntPtr)Win32API.WM_LBUTTONDBLCLK || wParam == (IntPtr)Win32API.WM_WHEEL)
-                {
-                    if (!IsFirstClick)
-                    {
-                        bool isInControl = IsInControl();
-
-                        if (!isInControl)
-                        {
-                            IsOpen = false;
-                        }
-                    }
-                    IsFirstClick = false;
-                }
-
-            }
-
-            return Win32API.CallNextHookEx(hookMouseID, nCode, wParam, lParam);
-        }
-        private bool IsInControl()
-        {
-            var p = Mouse.GetPosition(SelectContainer);
-            if (p.X < 0 || p.Y < 0 || p.X > SelectContainer.ActualWidth || p.Y > SelectContainer.ActualHeight)
-            {
-                return false;
-            }
-
-
-            return true;
         }
         private void OnDone(object obj)
         {
@@ -281,9 +207,7 @@ namespace UI.Controls.Select
 
         private void OnShowSelect(object obj)
         {
-            IsOpen = true;
-
-            IsFirstClick = true;
+            IsOpen = !IsOpen;
         }
 
         private void SelectContainer_Loaded(object sender, RoutedEventArgs e)

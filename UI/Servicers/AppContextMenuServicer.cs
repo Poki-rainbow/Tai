@@ -153,11 +153,13 @@ namespace UI.Servicers
             if (config.Behavior.ProcessWhiteList.Contains(app.Name))
             {
                 config.Behavior.ProcessWhiteList.Remove(app.Name);
+                appConfig.Save();
                 main.Toast($"已从白名单移除此应用 {app.Description}", Controls.Window.ToastType.Success);
             }
             else
             {
                 config.Behavior.ProcessWhiteList.Add(app.Name);
+                appConfig.Save();
                 main.Toast($"已添加至白名单 {app.Description}", Controls.Window.ToastType.Success);
             }
         }
@@ -188,11 +190,13 @@ namespace UI.Servicers
             if (config.Behavior.IgnoreProcessList.Contains(app.Name))
             {
                 config.Behavior.IgnoreProcessList.Remove(app.Name);
+                appConfig.Save();
                 main.Toast($"已取消忽略此应用 {app.Description}", Controls.Window.ToastType.Success);
             }
             else
             {
                 config.Behavior.IgnoreProcessList.Add(app.Name);
+                appConfig.Save();
                 main.Toast($"已忽略此应用 {app.Description}", Controls.Window.ToastType.Success);
 
                 newBadgeList.Add(ChartBadgeModel.IgnoreBadge);

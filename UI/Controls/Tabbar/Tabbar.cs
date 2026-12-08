@@ -71,6 +71,30 @@ namespace UI.Controls.Tabbar
         {
             DefaultStyleKey = typeof(Tabbar);
             ItemsDictionary = new List<TextBlock>();
+            KeyDown += Tabbar_KeyDown;
+            SizeChanged += (s, e) =>
+            {
+                if (IsLoaded && ItemsDictionary.Count > 0 && SelectedIndex >= 0 && SelectedIndex < ItemsDictionary.Count)
+                {
+                    ActiveBlock.Width = Math.Max(0, ItemsDictionary[SelectedIndex].ActualWidth);
+                    ScrollToActive(SelectedIndex, true);
+                }
+            };
+        }
+
+        private void Tabbar_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (Data == null || Data.Count == 0) return;
+            if (e.Key == Key.Left && SelectedIndex > 0)
+            {
+                SelectedIndex--;
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Right && SelectedIndex < Data.Count - 1)
+            {
+                SelectedIndex++;
+                e.Handled = true;
+            }
         }
 
 
@@ -94,25 +118,29 @@ namespace UI.Controls.Tabbar
                 var control = new TextBlock();
                 control.TextAlignment = TextAlignment.Center;
                 control.Text = item;
-                control.Margin = new Thickness(0, 0, 10, 0);
-                control.FontSize = 16;
+                control.Padding = new Thickness(6, 4, 6, 4);
+                control.FontSize = 13;
                 control.Cursor = Cursors.Hand;
-                control.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1F1F1F"));
-                control.VerticalAlignment = VerticalAlignment.Bottom;
-                control.MouseUp += (e, c) =>
+                control.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#475569"));
+                control.VerticalAlignment = VerticalAlignment.Center;
+                control.MouseLeftButtonUp += (e, c) =>
                 {
                     int index = Data.IndexOf(item);
                     if (SelectedIndex != index)
                     {
                         SelectedIndex = index;
                     }
+                    Focus();
                 };
                 if (Data.IndexOf(item) == Data.Count - 1)
                 {
                     control.Loaded += (e, c) =>
                     {
-                        ActiveBlock.Width = control.ActualWidth;
-                        ScrollToActive();
+                        if (SelectedIndex >= 0 && SelectedIndex < ItemsDictionary.Count)
+                        {
+                            ActiveBlock.Width = Math.Max(0, ItemsDictionary[SelectedIndex].ActualWidth);
+                        }
+                        ScrollToActive(SelectedIndex, true);
                         Reset();
                     };
                 }
@@ -156,91 +184,97 @@ namespace UI.Controls.Tabbar
         #region create animations
         private void CreateAnimations()
         {
+            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            var duration = SystemParameters.ClientAreaAnimation
+                ? new Duration(TimeSpan.FromMilliseconds(180))
+                : new Duration(TimeSpan.Zero);
+
             storyboard = new Storyboard();
-            scrollAnimation = new DoubleAnimation();
-            //scrollAnimation.EasingFunction = new BackEase() { EasingMode = EasingMode.EaseOut, Amplitude = .8 };
-            scrollAnimation.Duration = new Duration(TimeSpan.FromSeconds(0.1));
+            scrollAnimation = new DoubleAnimation
+            {
+                EasingFunction = ease,
+                Duration = duration
+            };
 
             Storyboard.SetTarget(scrollAnimation, ActiveBlock);
             Storyboard.SetTargetProperty(scrollAnimation, new PropertyPath("RenderTransform.Children[0].X"));
 
-
-
-
-            fontColorAnimation = new ColorAnimation();
-            //fontColorAnimation.EasingFunction = new SineEase() { EasingMode = EasingMode.EaseIn };
-            fontColorAnimation.Duration = new Duration(TimeSpan.FromSeconds(0.1));
-
+            fontColorAnimation = new ColorAnimation { Duration = duration };
             Storyboard.SetTargetProperty(fontColorAnimation, new PropertyPath("(TextBlock.Foreground).(SolidColorBrush.Color)"));
 
-
-            oldFontColorAnimation = new ColorAnimation();
-            oldFontColorAnimation.To = (Color)ColorConverter.ConvertFromString("#CCCCCC");
-            oldFontColorAnimation.Duration = new Duration(TimeSpan.FromSeconds(0.3));
-
-            //oldFontColorAnimation.EasingFunction = new SineEase() { EasingMode = EasingMode.EaseIn };
+            oldFontColorAnimation = new ColorAnimation
+            {
+                To = (Color)ColorConverter.ConvertFromString("#475569"),
+                Duration = duration
+            };
             Storyboard.SetTargetProperty(oldFontColorAnimation, new PropertyPath("(TextBlock.Foreground).(SolidColorBrush.Color)"));
 
-
-            //storyboard.Children.Add(oldFontColorAnimation);
             storyboard.Children.Add(scrollAnimation);
             storyboard.Children.Add(fontColorAnimation);
-
         }
         #endregion
-        private void ScrollToActive(int oldSelectedIndex = 0)
+        private void ScrollToActive(int oldSelectedIndex = 0, bool instant = false)
         {
-            if (oldSelectedIndex > ItemsDictionary.Count || ItemsDictionary.Count == 0 || !IsLoaded)
+            if (SelectedIndex < 0 || SelectedIndex >= ItemsDictionary.Count || ItemsDictionary.Count == 0 || !IsLoaded)
             {
                 return;
             }
-            //  获取选中项
+            if (oldSelectedIndex < 0 || oldSelectedIndex >= ItemsDictionary.Count)
+            {
+                oldSelectedIndex = SelectedIndex;
+            }
+
             var item = ItemsDictionary[SelectedIndex];
             var oldSelectedItem = ItemsDictionary[oldSelectedIndex];
 
-            //  选中项的坐标
-            Point relativePoint = item.TransformToAncestor(this).Transform(new Point(0, 0));
+            ActiveBlock.Width = Math.Max(0, item.ActualWidth);
+            Point relativePoint = item.TransformToAncestor(ItemsContainer).Transform(new Point(0, 0));
+            double scrollX = relativePoint.X < 0 ? 0 : relativePoint.X;
 
-            double scrollX = relativePoint.X;
-
-            scrollX = scrollX < 0 ? 0 : scrollX;
+            var dur = (instant || !SystemParameters.ClientAreaAnimation)
+                ? new Duration(TimeSpan.Zero)
+                : new Duration(TimeSpan.FromMilliseconds(180));
+            scrollAnimation.Duration = dur;
+            fontColorAnimation.Duration = dur;
+            oldFontColorAnimation.Duration = dur;
             scrollAnimation.To = scrollX;
 
-
-
-
-
-            //  文字颜色动画
             fontColorAnimation.To = SelectedTextColor;
             Storyboard.SetTarget(fontColorAnimation, item);
 
-
             if (oldSelectedIndex != SelectedIndex)
             {
+                oldSelectedItem.FontWeight = FontWeights.Normal;
                 Storyboard.SetTarget(oldFontColorAnimation, oldSelectedItem);
-                storyboard.Children.Add(oldFontColorAnimation);
+                if (!storyboard.Children.Contains(oldFontColorAnimation))
+                {
+                    storyboard.Children.Add(oldFontColorAnimation);
+                }
             }
             else
             {
                 storyboard.Children.Remove(oldFontColorAnimation);
             }
+            item.FontWeight = FontWeights.SemiBold;
             storyboard.Begin();
         }
 
         private void Reset()
         {
-            Storyboard storyboard = new Storyboard();
-
-            foreach (var item in ItemsContainer.Children)
+            for (int i = 0; i < ItemsDictionary.Count; i++)
             {
-                if (item != ItemsContainer.Children[SelectedIndex])
+                var text = ItemsDictionary[i];
+                if (i == SelectedIndex)
                 {
-                    var text = item as TextBlock;
-                    text.Foreground = UI.Base.Color.Colors.GetFromString("#ccc");
-
+                    text.Foreground = new SolidColorBrush(SelectedTextColor);
+                    text.FontWeight = FontWeights.SemiBold;
+                }
+                else
+                {
+                    text.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#475569"));
+                    text.FontWeight = FontWeights.Normal;
                 }
             }
-
         }
     }
 }

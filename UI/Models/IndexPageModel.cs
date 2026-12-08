@@ -31,6 +31,7 @@ namespace UI.Models
 
     public class CategorySummaryItem
     {
+        public int CategoryID { get; set; }
         public string Name { get; set; }
         public string Color { get; set; }
         public string SummaryText { get; set; }
@@ -97,6 +98,27 @@ namespace UI.Models
 
         private string FocusInsightText_;
         public string FocusInsightText { get { return FocusInsightText_; } set { FocusInsightText_ = value; OnPropertyChanged(); } }
+
+        private string PrimaryAppName_;
+        public string PrimaryAppName { get { return PrimaryAppName_; } set { PrimaryAppName_ = value; OnPropertyChanged(); } }
+
+        private string PrimaryAppSubtext_;
+        public string PrimaryAppSubtext { get { return PrimaryAppSubtext_; } set { PrimaryAppSubtext_ = value; OnPropertyChanged(); } }
+
+        private string PeriodDeltaText_;
+        public string PeriodDeltaText { get { return PeriodDeltaText_; } set { PeriodDeltaText_ = value; OnPropertyChanged(); } }
+
+        private string PeriodDeltaColor_ = "#526071";
+        public string PeriodDeltaColor { get { return PeriodDeltaColor_; } set { PeriodDeltaColor_ = value; OnPropertyChanged(); } }
+
+        private string LoadErrorText_;
+        public string LoadErrorText { get { return LoadErrorText_; } set { LoadErrorText_ = value; OnPropertyChanged(); } }
+
+        private bool HasData_;
+        public bool HasData { get { return HasData_; } set { HasData_ = value; OnPropertyChanged(); } }
+
+        private bool HasError_;
+        public bool HasError { get { return HasError_; } set { HasError_ = value; OnPropertyChanged(); } }
 
         private List<ActivityBarItem> ActivityBars_;
         public List<ActivityBarItem> ActivityBars { get { return ActivityBars_; } set { ActivityBars_ = value; OnPropertyChanged(); } }

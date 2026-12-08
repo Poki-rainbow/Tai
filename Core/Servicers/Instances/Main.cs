@@ -43,6 +43,7 @@ namespace Core.Servicers.Instances
         private bool _isPaused;
         private DateTime _pauseCutoffTime = DateTime.MinValue;
         public bool IsPaused => _isPaused;
+        public bool IsSleeping => sleepStatus == SleepStatus.Sleep;
         //  忽略的进程
         private readonly string[] DefaultIgnoreProcess = new string[] {
             "Tai",
@@ -122,15 +123,21 @@ namespace Core.Servicers.Instances
             sleepdiscover.SleepStatusChanged += Sleepdiscover_SleepStatusChanged;
             appConfig.ConfigChanged += AppConfig_ConfigChanged;
             _appTimer.OnAppDurationUpdated += _appTimer_OnAppDurationUpdated;
-            WebSocketEvent.OnWebLog += WebSocketEvent_OnWebLog;
         }
 
         private void AppConfig_ConfigChanged(ConfigModel oldConfig, ConfigModel newConfig)
         {
-            if (oldConfig != newConfig)
+            if (oldConfig != newConfig && newConfig != null)
             {
-                //  处理开机自启
-                SystemCommon.SetStartup(newConfig.General.IsStartatboot);
+                //  仅在开机自启开关实际变化时才操作计划任务，避免拖窗口或改其他配置反复重写任务
+                if (oldConfig?.General == null || newConfig.General == null ||
+                    oldConfig.General.IsStartatboot != newConfig.General.IsStartatboot)
+                {
+                    if (newConfig.General != null)
+                    {
+                        SystemCommon.SetStartup(newConfig.General.IsStartatboot);
+                    }
+                }
 
                 //  更新忽略规则
                 UpdateConfigIgnoreProcess();
@@ -138,7 +145,30 @@ namespace Core.Servicers.Instances
                 //  更新白名单
                 UpdateConfigProcessWhiteList();
 
-                //  处理web记录功能启停
+                //  动态响应睡眠监测开关变化
+                if (oldConfig?.Behavior == null || newConfig.Behavior == null ||
+                    oldConfig.Behavior.IsSleepWatch != newConfig.Behavior.IsSleepWatch)
+                {
+                    if (newConfig.Behavior != null && newConfig.Behavior.IsSleepWatch)
+                    {
+                        sleepdiscover.Start();
+                    }
+                    else
+                    {
+                        sleepdiscover.Stop();
+                        if (sleepStatus == SleepStatus.Sleep)
+                        {
+                            sleepStatus = SleepStatus.Wake;
+                            if (!_isPaused && !_isExiting)
+                            {
+                                Start();
+                            }
+                            OnPauseStateChanged?.Invoke(this, EventArgs.Empty);
+                        }
+                    }
+                }
+
+                //  保持已停用的网页服务处于关闭状态
                 HandleWebServiceConfig();
             }
         }
@@ -209,26 +239,18 @@ namespace Core.Servicers.Instances
             _isPaused = true;
             _pauseCutoffTime = DateTime.Now;
 
-            // 先通知浏览器扩展结算暂停前的最后一段浏览时长，再延迟停掉 WebServer 避免丢失在途上报
-            _webServer?.SendMsg("sleep");
             StopAppTrackingOnly();
-
-            var cutoff = _pauseCutoffTime;
-            Task.Delay(2000).ContinueWith(_ =>
-            {
-                if (_isPaused && _pauseCutoffTime == cutoff && !_dispatcher.HasShutdownStarted)
-                {
-                    _dispatcher.BeginInvoke(new Action(() =>
-                    {
-                        if (_isPaused && _pauseCutoffTime == cutoff)
-                        {
-                            _webServer.Stop();
-                        }
-                    }));
-                }
-            });
+            _webServer?.Stop();
 
             OnPauseStateChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        public Task FlushPendingWritesAsync()
+        {
+            lock (_durationQueueLocker)
+            {
+                return _pendingDurationWrites ?? Task.CompletedTask;
+            }
         }
 
         private void StopAppTrackingOnly()
@@ -259,7 +281,6 @@ namespace Core.Servicers.Instances
             if (sleepStatus != SleepStatus.Sleep)
             {
                 Start();
-                _webServer?.SendMsg("wake");
             }
             OnPauseStateChanged?.Invoke(this, EventArgs.Empty);
         }
@@ -377,8 +398,6 @@ namespace Core.Servicers.Instances
                 //  进入睡眠状态
                 Debug.WriteLine("进入睡眠状态");
 
-                //  通知sokcet客户端
-                _webServer?.SendMsg("sleep");
                 //  停止服务
                 Stop();
             }
@@ -389,10 +408,10 @@ namespace Core.Servicers.Instances
 
                 if (!_isPaused)
                 {
-                    _webServer?.SendMsg("wake");
                     Start();
                 }
             }
+            OnPauseStateChanged?.Invoke(this, EventArgs.Empty);
         }
 
 
@@ -746,44 +765,76 @@ namespace Core.Servicers.Instances
         {
             try
             {
-                AppModel app = appData.GetApp(processName_);
-                if (app != null)
+                if (string.IsNullOrWhiteSpace(executablePath_))
                 {
-                    var categoryList = categories.GetCategories().Where(c => c.IsDirectoryMath && c.DirectoryList.Count > 0).ToList();
-                    CategoryModel mathCategory = null;
-                    foreach (var category in categoryList)
+                    return;
+                }
+
+                AppModel app = appData.GetApp(processName_);
+                //  用户已手工指定分类时不再被目录规则覆盖，仅自动归类未分类应用
+                if (app == null || app.CategoryID != 0)
+                {
+                    return;
+                }
+
+                string normalizedExe = NormalizePathForPrefix(executablePath_);
+                var categoryList = categories.GetCategories()
+                    .Where(c => c.IsDirectoryMath && c.DirectoryList != null && c.DirectoryList.Count > 0)
+                    .ToList();
+
+                CategoryModel matchedCategory = null;
+                int bestPrefixLength = -1;
+
+                foreach (var category in categoryList)
+                {
+                    foreach (var item in category.DirectoryList)
                     {
-                        if (mathCategory != null)
+                        if (string.IsNullOrWhiteSpace(item))
                         {
-                            break;
+                            continue;
                         }
-                        foreach (var item in category.DirectoryList)
+                        string normalizedDir = NormalizePathForPrefix(item).TrimEnd(Path.DirectorySeparatorChar);
+                        if (string.IsNullOrEmpty(normalizedDir))
                         {
-                            string path = item.Replace("\\", "\\\\");
-                            if (Regex.IsMatch(executablePath_, @"^" + path))
-                            {
-                                mathCategory = category;
-                                Debug.WriteLine("匹配成功：" + category.Name);
-                                break;
-                            }
+                            continue;
                         }
 
-                    }
-                    if (mathCategory != null)
-                    {
-                        //  匹配成功
-                        app.Category = mathCategory;
-                        if (app.CategoryID != mathCategory.ID)
+                        bool isMatch = normalizedExe.Equals(normalizedDir, StringComparison.OrdinalIgnoreCase) ||
+                            (normalizedExe.StartsWith(normalizedDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+
+                        if (isMatch && normalizedDir.Length > bestPrefixLength)
                         {
-                            app.CategoryID = mathCategory.ID;
-                            appData.UpdateApp(app);
+                            bestPrefixLength = normalizedDir.Length;
+                            matchedCategory = category;
                         }
+                    }
+                }
+
+                if (matchedCategory != null)
+                {
+                    app.Category = matchedCategory;
+                    if (app.CategoryID != matchedCategory.ID)
+                    {
+                        app.CategoryID = matchedCategory.ID;
+                        appData.UpdateApp(app);
                     }
                 }
             }
             catch (Exception ex)
             {
                 Logger.Error(ex.ToString());
+            }
+        }
+
+        private static string NormalizePathForPrefix(string path)
+        {
+            try
+            {
+                return Path.GetFullPath(path.Trim().Trim('"')).Replace('/', Path.DirectorySeparatorChar);
+            }
+            catch
+            {
+                return path.Trim().Trim('"').Replace('/', Path.DirectorySeparatorChar);
             }
         }
         #endregion

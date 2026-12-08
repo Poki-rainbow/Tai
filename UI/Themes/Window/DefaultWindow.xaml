@@ -105,16 +105,10 @@
 
                                         <Grid Grid.Column="0"
                                               Panel.ZIndex="3">
-                                            <!--标题区域-->
-                                            <StackPanel Orientation="Horizontal" Margin="15,0,0,0" VerticalAlignment="Center" HorizontalAlignment="Center">
-
-                                                <button:IconButton Width="0" VerticalAlignment="Center" ToolTip="返回" FontSize="10" x:Name="BackBtn" Icon="Back"  WindowChrome.IsHitTestVisibleInChrome="True" Command="{x:Static w:DefaultWindowCommands.BackCommand}"/>
-
-                                                <Image Source="{TemplateBinding Icon}" VerticalAlignment="Center" Stretch="Uniform" Width="18"/>
-                                                <TextBlock VerticalAlignment="Center" Text="{TemplateBinding Title}" IsEnabled="{TemplateBinding IsActive}" Foreground="{DynamicResource DefaultTextBrush}" Margin="15,0,0,0"/>
+                                            <!--返回按钮区域（品牌头已整合进左侧栏，避免顶部双 Logo 重复）-->
+                                            <StackPanel Orientation="Horizontal" Margin="168,0,0,0" VerticalAlignment="Center" HorizontalAlignment="Left">
+                                                <button:IconButton Width="0" VerticalAlignment="Center" ToolTip="返回" FontSize="11" x:Name="BackBtn" Icon="Back" WindowChrome.IsHitTestVisibleInChrome="True" Command="{x:Static w:DefaultWindowCommands.BackCommand}"/>
                                             </StackPanel>
-
-
                                         </Grid>
                                         <Grid Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Top"
                                               WindowChrome.IsHitTestVisibleInChrome="True"

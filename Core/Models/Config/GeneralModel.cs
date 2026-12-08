@@ -51,14 +51,12 @@ namespace Core.Models.Config
         /// </summary>
         public bool IsStartupShowMainWindow { get; set; } = true;
         /// <summary>
-        /// 概览页最为频繁显示条数
+        /// 概览页最为频繁显示条数（新版固定 Top 8，保留属性以兼容旧配置文件）
         /// </summary>
-        [Config(Options = "1|2|3|4|5|6|7|8|9|10", Name = "最为频繁显示条数", Description = "", Group = "概览页")]
         public int IndexPageFrequentUseNum { get; set; } = 2;
         /// <summary>
-        /// 概览页最为频繁显示条数
+        /// 概览页更多显示条数（新版已移除，保留属性以兼容旧配置文件）
         /// </summary>
-        [Config(Options = "1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20", Name = "更多显示条数", Description = "", Group = "概览页")]
         public int IndexPageMoreNum { get; set; } = 11;
 
         /// <summary>

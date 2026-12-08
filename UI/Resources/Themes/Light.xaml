@@ -5,7 +5,7 @@
                     >
     <s:String x:Key="ThemeName">Light</s:String>
     <!--【主题颜色】-->
-    <Color x:Key="ThemeColor">#4F46E5</Color>
+    <Color x:Key="ThemeColor">#3B5BDB</Color>
 
     <!--鼠标经过背景颜色-->
     <Color x:Key="HoverBackgroundColor">#F1F5F9</Color>
@@ -13,11 +13,22 @@
     <!--【通用笔刷】-->
     <!--主题颜色笔刷-->
     <SolidColorBrush x:Key="ThemeBrush" Color="{StaticResource ThemeColor}" />
+    <SolidColorBrush x:Key="ThemeSoftBrush" Color="#EEF2FF" />
     <!---鼠标经过背景颜色-->
     <SolidColorBrush x:Key="HoverBackgroundBrush" Color="{StaticResource HoverBackgroundColor}" />
     <!--标准背景颜色-->
     <SolidColorBrush x:Key="StandardBackgroundBrush" Color="#FFFFFF" />
     <SolidColorBrush x:Key="StandardBackgroundBrush2" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="SidebarBgBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="SurfaceSubtleBrush" Color="#F8FAFC" />
+    <SolidColorBrush x:Key="TrackBgBrush" Color="#EEF2F6" />
+    <SolidColorBrush x:Key="MutedTextBrush" Color="#526071" />
+    <SolidColorBrush x:Key="StatusSuccessBgBrush" Color="#ECFDF5" />
+    <SolidColorBrush x:Key="StatusSuccessFgBrush" Color="#047857" />
+    <SolidColorBrush x:Key="StatusDangerBgBrush" Color="#FEF2F2" />
+    <SolidColorBrush x:Key="StatusDangerFgBrush" Color="#DC2626" />
+    <SolidColorBrush x:Key="StatusWarnBgBrush" Color="#FFFBEB" />
+    <SolidColorBrush x:Key="StatusWarnFgBrush" Color="#B45309" />
 
     <!--【窗口】-->
 

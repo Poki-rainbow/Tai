@@ -29,6 +29,8 @@ namespace UI.ViewModels
         private readonly IWebFilter _webFilter;
         private readonly IDatabase _database;
         private readonly IMain _main;
+        private readonly IAppData _appData;
+        private readonly ICategorys _categorys;
         public Command OpenURL { get; set; }
         public Command CheckUpdate { get; set; }
         public Command DelDataCommand { get; set; }
@@ -36,8 +38,10 @@ namespace UI.ViewModels
         public Command TestIgnoreUrlCommand { get; set; }
         public Command BackupDatabaseCommand { get; set; }
         public Command RestoreDatabaseCommand { get; set; }
+        public Command ExportMigrationCommand { get; set; }
+        public Command ImportMigrationCommand { get; set; }
 
-        public SettingPageVM(IAppConfig appConfig, MainViewModel mainVM, IData data, IWebData webData, IUIServicer uiServicer_, IWebFilter webFilter_, IDatabase database_, IMain main_)
+        public SettingPageVM(IAppConfig appConfig, MainViewModel mainVM, IData data, IWebData webData, IUIServicer uiServicer_, IWebFilter webFilter_, IDatabase database_, IMain main_, IAppData appData_, ICategorys categorys_)
         {
             this.appConfig = appConfig;
             this.mainVM = mainVM;
@@ -47,6 +51,8 @@ namespace UI.ViewModels
             _webFilter = webFilter_;
             _database = database_;
             _main = main_;
+            _appData = appData_;
+            _categorys = categorys_;
 
             OpenURL = new Command(new Action<object>(OnOpenURL));
             CheckUpdate = new Command(new Action<object>(OnCheckUpdate));
@@ -55,6 +61,8 @@ namespace UI.ViewModels
             TestIgnoreUrlCommand = new Command(new Action<object>(OnTestIgnoreUrl));
             BackupDatabaseCommand = new Command(new Action<object>(OnBackupDatabase));
             RestoreDatabaseCommand = new Command(new Action<object>(OnRestoreDatabase));
+            ExportMigrationCommand = new Command(new Action<object>(OnExportMigration));
+            ImportMigrationCommand = new Command(new Action<object>(OnImportMigration));
 
             Init();
         }
@@ -65,39 +73,13 @@ namespace UI.ViewModels
         {
             try
             {
-                CheckUpdateBtnVisibility = System.Windows.Visibility.Collapsed;
-                string updaterExePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory,
-                    "Updater.exe");
-                string updaterCacheExePath = Path.Combine(
-                    AppDomain.CurrentDomain.BaseDirectory,
-                    "Update",
-                    "Updater.exe");
-                string updateDirPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Update");
-                if (!Directory.Exists(updateDirPath))
-                {
-                    Directory.CreateDirectory(updateDirPath);
-                }
-
-                if (!File.Exists(updaterExePath))
-                {
-                    mainVM.Toast("升级程序似乎已被删除，请手动前往发布页查看新版本", Controls.Window.ToastType.Error, Controls.Base.IconTypes.None);
-                    return;
-                }
-                File.Copy(updaterExePath, updaterCacheExePath, true);
-
-                File.Copy(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Newtonsoft.Json.dll"), Path.Combine(
-                    AppDomain.CurrentDomain.BaseDirectory,
-                    "Update",
-                    "Newtonsoft.Json.dll"), true);
-
-                ProcessHelper.Run(updaterCacheExePath, new string[] { Version });
+                // 本分支禁用上游 Updater.exe 自动覆盖，直接打开本分支 Releases 页面手动核对版本
+                Process.Start(new ProcessStartInfo("https://github.com/Poki-rainbow/Tai/releases") { UseShellExecute = true });
             }
             catch (Exception ex)
             {
-                CheckUpdateBtnVisibility = System.Windows.Visibility.Visible;
-
                 Logger.Error(ex.Message);
-                mainVM.Toast("无法正确启动检查更新程序", Controls.Window.ToastType.Error, Controls.Base.IconTypes.None);
+                mainVM.Toast("无法打开发布页，请手动访问 GitHub Releases", Controls.Window.ToastType.Error, Controls.Base.IconTypes.None);
             }
         }
 
@@ -237,12 +219,17 @@ namespace UI.ViewModels
             {
                 try
                 {
-                    string backupPath = null;
-                    if (IsBackupBeforeDelete)
+                    string backupPath = await Task.Run(() =>
                     {
-                        backupPath = _database.BackupDatabase();
-                    }
-                    data.ClearRangeAll(DelDataStartMonthDate, DelDataEndMonthDate);
+                        string path = null;
+                        if (IsBackupBeforeDelete)
+                        {
+                            path = _database.BackupDatabase();
+                        }
+                        data.ClearRangeAll(DelDataStartMonthDate, DelDataEndMonthDate);
+                        _appData.Load();
+                        return path;
+                    });
                     mainVM.Toast(
                         string.IsNullOrEmpty(backupPath) ? "操作已完成" : $"已备份并完成删除（{Path.GetFileName(backupPath)}）",
                         Controls.Window.ToastType.Success);
@@ -255,7 +242,7 @@ namespace UI.ViewModels
             }
         }
 
-        private void OnBackupDatabase(object obj)
+        private async void OnBackupDatabase(object obj)
         {
             try
             {
@@ -267,7 +254,8 @@ namespace UI.ViewModels
                 };
                 if (dialog.ShowDialog() == DialogResult.OK)
                 {
-                    string savedPath = _database.BackupDatabase(dialog.FileName);
+                    string filePath = dialog.FileName;
+                    string savedPath = await Task.Run(() => _database.BackupDatabase(filePath));
                     mainVM.Toast($"备份完成并校验通过：{Path.GetFileName(savedPath)}", Controls.Window.ToastType.Success);
                 }
             }
@@ -294,7 +282,7 @@ namespace UI.ViewModels
 
                 bool isConfirm = await _uiServicer.ShowConfirmDialogAsync(
                     "恢复数据库确认",
-                    $"即将使用 {Path.GetFileName(dialog.FileName)} 覆盖当前本地数据库。\n覆盖前会自动备份当前库到 Data\\Backups 目录。\n恢复完成后请重启 Tai 以刷新全部缓存，确认继续吗？");
+                    $"即将使用 {Path.GetFileName(dialog.FileName)} 覆盖当前本地数据库。\n覆盖前会自动备份当前库到 Data\\Backups 目录，并等待在途写入完成后安全替换，确认继续吗？");
 
                 if (!isConfirm)
                 {
@@ -309,8 +297,21 @@ namespace UI.ViewModels
 
                 try
                 {
-                    string safetyPath = _database.RestoreDatabase(dialog.FileName);
-                    mainVM.Toast($"恢复完成，原库已备份为 {Path.GetFileName(safetyPath)}，请重启 Tai 生效", Controls.Window.ToastType.Success);
+                    // 排空所有在途异步时长写入，确保不会有旧会话回写进恢复后的数据库
+                    await _main.FlushPendingWritesAsync();
+                    string selectedPath = dialog.FileName;
+                    string safetyPath = await Task.Run(() =>
+                    {
+                        string backup = _database.RestoreDatabase(selectedPath);
+                        _appData.Load();
+                        _categorys.Load();
+                        return backup;
+                    });
+                    if (!wasPaused)
+                    {
+                        _main.Resume();
+                    }
+                    mainVM.Toast($"恢复完成并已刷新缓存（原库已备份为 {Path.GetFileName(safetyPath)}）", Controls.Window.ToastType.Success);
                 }
                 catch
                 {
@@ -328,7 +329,78 @@ namespace UI.ViewModels
             }
         }
 
-        private void OnExportData(object obj)
+        private async void OnExportMigration(object obj)
+        {
+            try
+            {
+                SaveFileDialog dialog = new SaveFileDialog
+                {
+                    Title = "导出换机迁移包",
+                    Filter = "Tai 迁移包 (*.zip)|*.zip",
+                    FileName = $"tai-migration-{DateTime.Now:yyyyMMdd-HHmmss}.zip"
+                };
+                if (dialog.ShowDialog() == DialogResult.OK)
+                {
+                    string targetZip = dialog.FileName;
+                    string savedPath = await Task.Run(() => _database.ExportMigrationPackage(targetZip));
+                    mainVM.Toast($"迁移包导出完成：{Path.GetFileName(savedPath)}", Controls.Window.ToastType.Success);
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex.ToString());
+                mainVM.Toast("导出迁移包失败：" + ex.Message, Controls.Window.ToastType.Error, Controls.Base.IconTypes.IncidentTriangle);
+            }
+        }
+
+        private async void OnImportMigration(object obj)
+        {
+            try
+            {
+                OpenFileDialog dialog = new OpenFileDialog
+                {
+                    Title = "选择要导入的 Tai 迁移包",
+                    Filter = "Tai 迁移包 (*.zip)|*.zip"
+                };
+                if (dialog.ShowDialog() != DialogResult.OK) return;
+
+                bool isConfirm = await _uiServicer.ShowConfirmDialogAsync(
+                    "导入换机迁移包",
+                    $"即将从 {Path.GetFileName(dialog.FileName)} 恢复数据库、配置与应用图标。\n导入前会自动排空在途写入并备份本机现有数据，确认继续吗？");
+                if (!isConfirm) return;
+
+                bool wasPaused = _main.IsPaused;
+                if (!wasPaused) _main.Pause();
+
+                try
+                {
+                    await _main.FlushPendingWritesAsync();
+                    string selectedZip = dialog.FileName;
+                    string safetyPath = await Task.Run(() =>
+                    {
+                        string backup = _database.ImportMigrationPackage(selectedZip);
+                        appConfig.Load();
+                        _appData.Load();
+                        _categorys.Load();
+                        return backup;
+                    });
+                    if (!wasPaused) _main.Resume();
+                    mainVM.Toast($"迁移包导入完成并已刷新缓存（原库已备份为 {Path.GetFileName(safetyPath)}）", Controls.Window.ToastType.Success);
+                }
+                catch
+                {
+                    if (!wasPaused) _main.Resume();
+                    throw;
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex.ToString());
+                mainVM.Toast("导入迁移包失败：" + ex.Message, Controls.Window.ToastType.Error, Controls.Base.IconTypes.IncidentTriangle);
+            }
+        }
+
+        private async void OnExportData(object obj)
         {
             try
             {
@@ -336,7 +408,10 @@ namespace UI.ViewModels
                 dialog.Description = "请选择导出位置";
                 if (dialog.ShowDialog() == DialogResult.OK)
                 {
-                    data.ExportToExcel(dialog.SelectedPath, ExportDataStartMonthDate, ExportDataEndMonthDate);
+                    string selectedPath = dialog.SelectedPath;
+                    DateTime startMonth = ExportDataStartMonthDate;
+                    DateTime endMonth = ExportDataEndMonthDate;
+                    await Task.Run(() => data.ExportToExcel(selectedPath, startMonth, endMonth));
                     mainVM.Toast("导出数据完成", Controls.Window.ToastType.Success);
                 }
             }

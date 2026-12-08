@@ -19,32 +19,64 @@
         </Grid.RowDefinitions>
 
         <!-- 顶部单行栏：标题 + 周期切换 + 日期选择 -->
-        <Grid Grid.Row="0" Margin="0,0,0,14">
+        <Grid Grid.Row="0" Margin="0,0,0,16">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="详细" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
-                <Tabbar:Tabbar Margin="16,0,0,0" Width="180" VerticalAlignment="Center" Data="{Binding TabbarData}" SelectedIndex="{Binding TabbarSelectedIndex,Mode=TwoWay}"/>
+                <TextBlock Text="应用列表" FontSize="22" FontWeight="Bold" VerticalAlignment="Center"/>
+                <Tabbar:Tabbar Margin="18,0,0,0" Width="212" VerticalAlignment="Center" Data="{Binding TabbarData}" SelectedIndex="{Binding TabbarSelectedIndex,Mode=TwoWay}"/>
             </StackPanel>
-            <Grid Grid.Column="1" VerticalAlignment="Center">
-                <base:View Condition="0" Value="{Binding TabbarSelectedIndex}">
-                    <select:DateSelect Date="{Binding DayDate,Mode=TwoWay}"/>
-                </base:View>
-                <base:View Condition="1" Value="{Binding TabbarSelectedIndex}">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Foreground="{DynamicResource SubTextBrush}" Margin="0,0,12,0" FontSize="12" Text="{Binding WeekDateStr}" VerticalAlignment="Center"/>
-                        <select:DateSelect Date="{Binding WeekDate,Mode=TwoWay}"/>
-                    </StackPanel>
-                </base:View>
-                <base:View Condition="2" Value="{Binding TabbarSelectedIndex}">
-                    <select:DateSelect Date="{Binding MonthDate,Mode=TwoWay}" SelectType="Month"/>
-                </base:View>
-                <base:View Condition="3" Value="{Binding TabbarSelectedIndex}">
-                    <select:DateSelect Date="{Binding YearDate,Mode=TwoWay}" SelectType="Year"/>
-                </base:View>
-            </Grid>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Content="‹" Command="{Binding PreviousPeriodCommand}" ToolTip="上一周期" Cursor="Hand" Margin="0,0,6,0" FocusVisualStyle="{x:Null}">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bd" Width="32" Height="32" CornerRadius="8" Background="{DynamicResource StandardBackgroundBrush}"
+                                    BorderBrush="{DynamicResource SettingPanelBorderBrush}" BorderThickness="1">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.FontSize="15" TextElement.Foreground="{DynamicResource SubTextBrush}"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBackgroundBrush}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+                <Grid VerticalAlignment="Center">
+                    <base:View Condition="0" Value="{Binding TabbarSelectedIndex}">
+                        <select:DateSelect Date="{Binding DayDate,Mode=TwoWay}"/>
+                    </base:View>
+                    <base:View Condition="1" Value="{Binding TabbarSelectedIndex}">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,10,0" FontSize="13" Text="{Binding WeekDateStr}" VerticalAlignment="Center"/>
+                            <select:DateSelect Date="{Binding WeekDate,Mode=TwoWay}"/>
+                        </StackPanel>
+                    </base:View>
+                    <base:View Condition="2" Value="{Binding TabbarSelectedIndex}">
+                        <select:DateSelect Date="{Binding MonthDate,Mode=TwoWay}" SelectType="Month"/>
+                    </base:View>
+                    <base:View Condition="3" Value="{Binding TabbarSelectedIndex}">
+                        <select:DateSelect Date="{Binding YearDate,Mode=TwoWay}" SelectType="Year"/>
+                    </base:View>
+                </Grid>
+                <Button Content="›" Command="{Binding NextPeriodCommand}" ToolTip="下一周期" Cursor="Hand" Margin="6,0,0,0" FocusVisualStyle="{x:Null}">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bd" Width="32" Height="32" CornerRadius="8" Background="{DynamicResource StandardBackgroundBrush}"
+                                    BorderBrush="{DynamicResource SettingPanelBorderBrush}" BorderThickness="1">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.FontSize="15" TextElement.Foreground="{DynamicResource SubTextBrush}"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBackgroundBrush}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+            </StackPanel>
         </Grid>
 
         <!-- 列表卡片 -->

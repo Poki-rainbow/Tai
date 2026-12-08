@@ -32,6 +32,10 @@ namespace Core.Servicers.Interfaces
         /// </summary>
         bool IsPaused { get; }
         /// <summary>
+        /// 是否处于自动空闲/锁屏/休眠暂挂状态
+        /// </summary>
+        bool IsSleeping { get; }
+        /// <summary>
         /// 手动暂停统计
         /// </summary>
         void Pause();
@@ -39,6 +43,10 @@ namespace Core.Servicers.Interfaces
         /// 恢复统计
         /// </summary>
         void Resume();
+        /// <summary>
+        /// 等待当前所有在途的异步时长写入队列落盘完成（用于数据库备份/恢复维护交接）
+        /// </summary>
+        Task FlushPendingWritesAsync();
         /// <summary>
         /// 试算进程名或可执行文件路径是否会被当前忽略/白名单规则排除
         /// </summary>

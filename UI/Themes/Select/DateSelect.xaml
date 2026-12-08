@@ -34,10 +34,11 @@
                             </Border>
 
                             <!--选择-->
-                            <Popup 
+                            <Popup
                                 x:Name="Popup"
                                 Placement="Bottom"
                                 PlacementTarget="{Binding ElementName=Main}"
+                                StaysOpen="False"
                                 IsOpen="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:DateSelect}}, Path=IsOpen,Mode=TwoWay}" AllowsTransparency="True" PopupAnimation="Slide">
                                 <Border 
                                     x:Name="SelectContainer"

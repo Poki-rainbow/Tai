@@ -4,6 +4,7 @@ using Core.Models.AppObserver;
 using Core.Servicers.Interfaces;
 using System;
 using System.Diagnostics;
+using System.Windows.Threading;
 
 namespace Core.Servicers.Instances
 {
@@ -11,8 +12,10 @@ namespace Core.Servicers.Instances
     {
         public event AppTimerEventHandler OnAppDurationUpdated;
 
+        private const int CheckpointIntervalSeconds = 60;
         private readonly IAppObserver _appObserver;
         private readonly Stopwatch _elapsed = new Stopwatch();
+        private readonly DispatcherTimer _checkpointTimer;
         private bool _isStart;
         private DateTime _startTime;
         private AppData? _activeApp;
@@ -26,6 +29,11 @@ namespace Core.Servicers.Instances
         public AppTimerServicer(IAppObserver appObserver_)
         {
             _appObserver = appObserver_;
+            _checkpointTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher.CurrentDispatcher)
+            {
+                Interval = TimeSpan.FromSeconds(CheckpointIntervalSeconds)
+            };
+            _checkpointTimer.Tick += CheckpointTimer_Tick;
         }
 
         public void Start()
@@ -36,13 +44,30 @@ namespace Core.Servicers.Instances
             _elapsed.Reset();
             _isStart = true;
             _appObserver.OnAppActiveChanged += AppObserver_OnAppActiveChanged;
+            _checkpointTimer.Start();
         }
 
         public void Stop()
         {
             _isStart = false;
+            _checkpointTimer.Stop();
             _elapsed.Stop();
             _appObserver.OnAppActiveChanged -= AppObserver_OnAppActiveChanged;
+        }
+
+        private void CheckpointTimer_Tick(object sender, EventArgs e)
+        {
+            if (!_isStart || !_activeApp.HasValue) return;
+            int seconds = (int)_elapsed.Elapsed.TotalSeconds;
+            if (seconds < CheckpointIntervalSeconds) return;
+
+            // 长会话周期性增量落盘（每 60 秒一次），避免异常断电/强退丢失整段记录
+            var data = _activeApp.Value;
+            var start = _startTime;
+            var checkpoint = new AppDurationUpdatedEventArgs(seconds, data.App, data.Window, start, start.AddSeconds(seconds));
+            _startTime = DateTime.Now;
+            _elapsed.Restart();
+            OnAppDurationUpdated?.Invoke(this, checkpoint);
         }
 
         private void AppObserver_OnAppActiveChanged(object sender, AppActiveChangedEventArgs e)

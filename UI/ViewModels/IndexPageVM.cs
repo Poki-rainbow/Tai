@@ -23,16 +23,22 @@ namespace UI.ViewModels
 {
     public class IndexPageVM : IndexPageModel
     {
+        // 低刺眼度协调色板（5色 + 柔和中性灰“其他”），去除高饱和彩虹感
         private static readonly string[] AppUsagePieColors =
         {
-            "#4F46E5", "#0EA5E9", "#10B981", "#F59E0B", "#8B5CF6"
+            "#3B5BDB", "#2B8A9E", "#2F9E7E", "#D9822B", "#6C5CE7"
         };
         private const string OtherSliceColor = "#CBD5E1";
-        private const string SecondaryBarColor = "#94A3B8";
+        private const string PrimaryBarColor = "#3B5BDB";
+        private const string SecondaryBarColor = "#64748B";
         public Command ToDetailCommand { get; set; }
         public Command OpenAppModelCommand { get; set; }
         public Command GotoAllAppsCommand { get; set; }
         public Command RefreshCommand { get; set; }
+        public Command PreviousPeriodCommand { get; set; }
+        public Command NextPeriodCommand { get; set; }
+        public Command TodayCommand { get; set; }
+        public Command OpenCategoryCommand { get; set; }
         private readonly IData data;
         private readonly MainViewModel main;
         private readonly IMain mainServicer;
@@ -41,6 +47,8 @@ namespace UI.ViewModels
         private readonly IAppConfig appConfig;
         private readonly IWebData _webData;
         private readonly IWebSiteContextMenuServicer _webSiteContextMenu;
+        private readonly ICategorys _categorys;
+        private readonly IAppData _appData;
         private int _loadVersion;
         public List<SelectItemModel> MoreTypeOptions { get; set; }
         public IndexPageVM(
@@ -51,7 +59,9 @@ namespace UI.ViewModels
             IInputServicer inputServicer,
             IAppConfig appConfig,
             IWebData webData_,
-            IWebSiteContextMenuServicer webSiteContext_)
+            IWebSiteContextMenuServicer webSiteContext_,
+            ICategorys categorys_,
+            IAppData appData_)
         {
             this.data = data;
             this.main = main;
@@ -61,6 +71,8 @@ namespace UI.ViewModels
             this.appConfig = appConfig;
             _webData = webData_;
             _webSiteContextMenu = webSiteContext_;
+            _categorys = categorys_;
+            _appData = appData_;
 
             ToDetailCommand = new Command(new Action<object>(OnTodetailCommand));
             OpenAppModelCommand = new Command(obj =>
@@ -75,8 +87,70 @@ namespace UI.ViewModels
                 main.Uri = nameof(DataPage);
             });
             RefreshCommand = new Command(new Action<object>(OnRefreshCommand));
+            PreviousPeriodCommand = new Command(_ => ShiftPeriod(-1));
+            NextPeriodCommand = new Command(_ => ShiftPeriod(1));
+            TodayCommand = new Command(_ =>
+            {
+                DateTime today = DateTime.Now.Date;
+                if (TabbarSelectedIndex == 0) Date = today;
+                else if (TabbarSelectedIndex == 1) WeekDate = today;
+                else if (TabbarSelectedIndex == 2) MonthDate = today;
+                else if (TabbarSelectedIndex == 3) YearDate = today;
+            });
+            OpenCategoryCommand = new Command(obj =>
+            {
+                if (!(obj is int catId) || catId <= 0) return;
+                var cat = _categorys.GetCategory(catId);
+                if (cat == null) return;
+                main.Data = new UI.Models.Category.CategoryModel
+                {
+                    Data = cat,
+                    Count = _appData.GetAppsByCategoryID(cat.ID).Count
+                };
+                main.Uri = nameof(CategoryAppListPage);
+            });
 
+            main.OnWindowActivated += Main_OnWindowActivated;
             Init();
+        }
+
+        private void Main_OnWindowActivated(object sender, EventArgs e)
+        {
+            DateTime today = DateTime.Now.Date;
+            bool isViewingCurrent =
+                (TabbarSelectedIndex == 0 && Date.Date == today) ||
+                (TabbarSelectedIndex == 1 && SharedDateSelection.WeekRange(WeekDate)[1] >= today) ||
+                (TabbarSelectedIndex == 2 && MonthDate.Year == today.Year && MonthDate.Month == today.Month) ||
+                (TabbarSelectedIndex == 3 && YearDate.Year == today.Year);
+            if (isViewingCurrent)
+            {
+                LoadData();
+            }
+        }
+
+        private void ShiftPeriod(int delta)
+        {
+            DateTime today = DateTime.Now.Date;
+            if (TabbarSelectedIndex == 0)
+            {
+                DateTime target = Date.Date.AddDays(delta);
+                if (delta < 0 || target <= today) Date = target;
+            }
+            else if (TabbarSelectedIndex == 1)
+            {
+                DateTime target = WeekDate.Date.AddDays(delta * 7);
+                if (delta < 0 || SharedDateSelection.WeekRange(target)[0] <= today) WeekDate = target;
+            }
+            else if (TabbarSelectedIndex == 2)
+            {
+                DateTime target = MonthDate.Date.AddMonths(delta);
+                if (delta < 0 || new DateTime(target.Year, target.Month, 1) <= new DateTime(today.Year, today.Month, 1)) MonthDate = target;
+            }
+            else if (TabbarSelectedIndex == 3)
+            {
+                DateTime target = YearDate.Date.AddYears(delta);
+                if (delta < 0 || target.Year <= today.Year) YearDate = target;
+            }
         }
 
         private void OnRefreshCommand(object obj)
@@ -87,6 +161,8 @@ namespace UI.ViewModels
         public override void Dispose()
         {
             PropertyChanged -= IndexPageVM_PropertyChanged;
+            inputServicer.OnKeyUpInput -= InputServicer_OnKeyUpInput;
+            main.OnWindowActivated -= Main_OnWindowActivated;
             base.Dispose();
         }
 
@@ -188,87 +264,191 @@ namespace UI.ViewModels
             DateTime[] dateRange = GetSelectedDateRange();
             UsagePieTitle = "应用使用分布";
             IsLoading = true;
+            HasError = false;
+            LoadErrorText = string.Empty;
 
             Task.Run(() =>
             {
-                var rawLogs = data.GetDateRangelogList(dateRange[0], dateRange[1]).ToList();
-                var usageData = MapToChartsData(rawLogs);
-                double totalSeconds = usageData.Sum(m => m.Value);
-
-                // 1. 构建活跃柱状图（按天显示 24 小时，按周/月/年显示区间每日/每月）
-                var bars = BuildActivityBars(periodIndex, dateRange, out string peakText);
-
-                // 2. 构建左侧“最常使用”排行榜（Top 8）
-                var ranked = new List<RankedAppItem>();
-                double maxAppSec = usageData.Count > 0 ? Math.Max(1, usageData[0].Value) : 1;
-                for (int i = 0; i < Math.Min(8, usageData.Count); i++)
+                try
                 {
-                    var item = usageData[i];
-                    var log = item.Data as DailyLogModel;
-                    double pct = totalSeconds > 0 ? item.Value / totalSeconds * 100.0 : 0;
-                    ranked.Add(new RankedAppItem
+                    var rawLogs = data.GetDateRangelogList(dateRange[0], dateRange[1]).ToList();
+                    var usageData = MapToChartsData(rawLogs);
+                    double totalSeconds = usageData.Sum(m => m.Value);
+
+                    // 1. 计算最活跃时段/日期/月份（不再构建未绑定的柱状图集合）
+                    BuildActivityBars(periodIndex, dateRange, out string peakText);
+
+                    // 2. 计算上一周期环比（本周未结束时按已过天数对齐比较）
+                    ComputePeriodDelta(periodIndex, dateRange, totalSeconds, out string deltaText, out string deltaColor);
+
+                    // 3. 构建“最常使用”排行榜（Top 8）：进度条与百分比统一以周期总时长为分母，色调克制统一
+                    string accentHex = !string.IsNullOrEmpty(StateData.ThemeColor) ? StateData.ThemeColor : PrimaryBarColor;
+                    var ranked = new List<RankedAppItem>();
+                    for (int i = 0; i < Math.Min(8, usageData.Count); i++)
                     {
-                        App = log?.AppModel,
-                        Name = item.Name,
-                        IconFile = log?.AppModel?.IconFile ?? item.Icon,
-                        DurationText = Time.ToString((int)item.Value),
-                        PercentText = $"{Math.Round(pct, 1)}%",
-                        ProgressRatio = Math.Max(0.04, item.Value / maxAppSec),
-                        BarColor = i < AppUsagePieColors.Length ? AppUsagePieColors[i] : SecondaryBarColor
-                    });
+                        var item = usageData[i];
+                        var log = item.Data as DailyLogModel;
+                        double ratio = totalSeconds > 0 ? Math.Min(1.0, Math.Max(0.0, item.Value / totalSeconds)) : 0;
+                        double pct = ratio * 100.0;
+                        ranked.Add(new RankedAppItem
+                        {
+                            App = log?.AppModel,
+                            Name = item.Name,
+                            IconFile = log?.AppModel?.IconFile ?? item.Icon,
+                            DurationText = Time.ToString((int)item.Value),
+                            PercentText = $"{pct:0.0}%",
+                            ProgressRatio = ratio,
+                            BarColor = i < 3 ? accentHex : SecondaryBarColor
+                        });
+                    }
+
+                    // 4. 构建分类占比（超过 5 项时合并为“其他分类”）
+                    var allCatGroups = rawLogs
+                        .GroupBy(m => new
+                        {
+                            CategoryID = m.AppModel?.Category != null ? m.AppModel.Category.ID : 0,
+                            Name = m.AppModel?.Category != null ? m.AppModel.Category.Name : "未分类",
+                            Color = !string.IsNullOrEmpty(m.AppModel?.Category?.Color) ? m.AppModel.Category.Color : "#94A3B8"
+                        })
+                        .Select(g => new { g.Key.CategoryID, g.Key.Name, g.Key.Color, Total = g.Sum(x => x.Time) })
+                        .Where(g => g.Total > 0)
+                        .OrderByDescending(g => g.Total)
+                        .ToList();
+
+                    var catSummaries = new List<CategorySummaryItem>();
+                    int maxCats = allCatGroups.Count > 6 ? 5 : allCatGroups.Count;
+                    for (int i = 0; i < maxCats; i++)
+                    {
+                        var g = allCatGroups[i];
+                        double pct = totalSeconds > 0 ? g.Total / totalSeconds * 100.0 : 0;
+                        catSummaries.Add(new CategorySummaryItem
+                        {
+                            CategoryID = g.CategoryID,
+                            Name = g.Name,
+                            Color = g.Color,
+                            SummaryText = $"{Math.Round(pct, 0)}% · {Time.ToString(g.Total)}"
+                        });
+                    }
+                    if (allCatGroups.Count > maxCats)
+                    {
+                        int restTotal = allCatGroups.Skip(maxCats).Sum(g => g.Total);
+                        double pct = totalSeconds > 0 ? restTotal / totalSeconds * 100.0 : 0;
+                        catSummaries.Add(new CategorySummaryItem
+                        {
+                            Name = $"其他 {allCatGroups.Count - maxCats} 个分类",
+                            Color = "#94A3B8",
+                            SummaryText = $"{Math.Round(pct, 0)}% · {Time.ToString(restTotal)}"
+                        });
+                    }
+
+                    // 5. 专注摘要
+                    string primaryName = ranked.Count > 0 ? ranked[0].Name : "暂无记录";
+                    string primarySub = ranked.Count > 0 ? $"{ranked[0].DurationText} · 占 {ranked[0].PercentText}" : "当前周期还没有应用记录";
+                    string focusInsight = ranked.Count > 0 ? $"{ranked[0].Name} · {ranked[0].DurationText}（{ranked[0].PercentText}）" : "暂无记录";
+
+                    if (version != _loadVersion)
+                    {
+                        return;
+                    }
+
+                    WeekData = usageData;
+                    AppUsagePieData = BuildAppUsagePieData(usageData);
+                    UsageTotalTime = totalSeconds > 0 ? Time.ToString((int)totalSeconds) : "0 分钟";
+                    PeriodDeltaText = deltaText;
+                    PeriodDeltaColor = deltaColor;
+                    PrimaryAppName = primaryName;
+                    PrimaryAppSubtext = primarySub;
+                    ActiveAppCountText = $"{usageData.Count} 个应用";
+                    PeakSlotText = peakText;
+                    TopRankedApps = ranked;
+                    CategorySummaries = catSummaries;
+                    FocusInsightText = focusInsight;
+                    HasData = usageData.Count > 0;
+                    HasError = false;
+                    IsLoading = false;
                 }
-
-                // 3. 构建右侧分类占比
-                var catGroups = rawLogs
-                    .GroupBy(m => new
-                    {
-                        Name = m.AppModel?.Category != null ? m.AppModel.Category.Name : "未分类",
-                        Color = !string.IsNullOrEmpty(m.AppModel?.Category?.Color) ? m.AppModel.Category.Color : "#94A3B8"
-                    })
-                    .Select(g => new { g.Key.Name, g.Key.Color, Total = g.Sum(x => x.Time) })
-                    .Where(g => g.Total > 0)
-                    .OrderByDescending(g => g.Total)
-                    .Take(6)
-                    .ToList();
-
-                var catSummaries = catGroups.Select(g =>
+                catch (Exception ex)
                 {
-                    double pct = totalSeconds > 0 ? g.Total / totalSeconds * 100.0 : 0;
-                    return new CategorySummaryItem
-                    {
-                        Name = g.Name,
-                        Color = g.Color,
-                        SummaryText = $"{Math.Round(pct, 0)}% · {Time.ToString(g.Total)}"
-                    };
-                }).ToList();
+                    Logger.Error("IndexPageVM LoadData error: " + ex);
+                    if (version != _loadVersion) return;
+                    HasError = true;
+                    HasData = false;
+                    LoadErrorText = "读取本地统计数据失败，请点击重试。";
+                    IsLoading = false;
+                }
+            });
+        }
 
-                // 4. 专注摘要
-                string focusInsight;
-                if (ranked.Count == 0)
+        private void ComputePeriodDelta(int periodIndex, DateTime[] currentRange, double currentSeconds, out string deltaText, out string deltaColor)
+        {
+            deltaText = string.Empty;
+            deltaColor = "#526071";
+            try
+            {
+                DateTime prevStart, prevEnd;
+                string label;
+                DateTime today = DateTime.Now.Date;
+
+                if (periodIndex == 0)
                 {
-                    focusInsight = "暂无记录";
+                    prevStart = currentRange[0].AddDays(-1);
+                    prevEnd = prevStart;
+                    label = "较前一日";
+                }
+                else if (periodIndex == 1)
+                {
+                    prevStart = currentRange[0].AddDays(-7);
+                    int elapsedDays = currentRange[1] > today && currentRange[0] <= today
+                        ? Math.Max(0, (int)(today - currentRange[0]).TotalDays)
+                        : 6;
+                    prevEnd = prevStart.AddDays(elapsedDays);
+                    label = currentRange[1] > today && currentRange[0] <= today ? "较上周同期" : "较上一周";
+                }
+                else if (periodIndex == 2)
+                {
+                    prevStart = currentRange[0].AddMonths(-1);
+                    int daysInPrev = DateTime.DaysInMonth(prevStart.Year, prevStart.Month);
+                    int elapsedDays = currentRange[1] > today && currentRange[0] <= today
+                        ? Math.Min(daysInPrev - 1, Math.Max(0, (int)(today - currentRange[0]).TotalDays))
+                        : daysInPrev - 1;
+                    prevEnd = prevStart.AddDays(elapsedDays);
+                    label = currentRange[1] > today && currentRange[0] <= today ? "较上月同期" : "较上一月";
                 }
                 else
                 {
-                    focusInsight = $"{ranked[0].Name} · {ranked[0].DurationText}（{ranked[0].PercentText}）";
+                    prevStart = currentRange[0].AddYears(-1);
+                    prevEnd = currentRange[1].AddYears(-1);
+                    label = "较上一年";
                 }
 
-                if (version != _loadVersion)
+                double prevSeconds = data.GetRangeTotalData(prevStart, prevEnd).Sum();
+                if (prevSeconds <= 0)
                 {
+                    deltaText = currentSeconds > 0 ? $"{label} · 无基线" : "暂无对比数据";
                     return;
                 }
 
-                WeekData = usageData;
-                AppUsagePieData = BuildAppUsagePieData(usageData);
-                UsageTotalTime = totalSeconds > 0 ? Time.ToString((int)totalSeconds) : "0 分钟";
-                ActiveAppCountText = $"活跃应用 {usageData.Count} 个";
-                PeakSlotText = peakText;
-                ActivityBars = bars;
-                TopRankedApps = ranked;
-                CategorySummaries = catSummaries;
-                FocusInsightText = focusInsight;
-                IsLoading = false;
-            });
+                double diffSec = currentSeconds - prevSeconds;
+                double pct = diffSec / prevSeconds * 100.0;
+                if (Math.Abs(pct) < 0.5)
+                {
+                    deltaText = $"{label} 持平";
+                }
+                else if (diffSec > 0)
+                {
+                    deltaText = $"{label} +{pct:0.0}%（+{Time.ToString((int)Math.Round(diffSec))}）";
+                    deltaColor = "#B45309";
+                }
+                else
+                {
+                    deltaText = $"{label} {pct:0.0}%（-{Time.ToString((int)Math.Round(-diffSec))}）";
+                    deltaColor = "#047857";
+                }
+            }
+            catch
+            {
+                deltaText = string.Empty;
+            }
         }
 
         private List<ActivityBarItem> BuildActivityBars(int periodIndex, DateTime[] dateRange, out string peakText)
@@ -296,7 +476,7 @@ namespace UI.ViewModels
                 int peakHour = maxVal > 0 ? Array.IndexOf(values, maxVal) : -1;
                 if (peakHour >= 0)
                 {
-                    peakText = $"最活跃时段：{peakHour:00}:00 - {(peakHour + 1) % 24:00}:00（{Time.ToString((int)maxVal)}）";
+                    peakText = $"峰值 {peakHour:00}:00-{(peakHour + 1) % 24:00}:00（{Time.ToString((int)maxVal)}）";
                 }
                 for (int h = 0; h < 24; h++)
                 {
@@ -333,7 +513,7 @@ namespace UI.ViewModels
                 int peakIdx = maxVal > 0 ? Array.IndexOf(values, maxVal) : -1;
                 if (peakIdx >= 0)
                 {
-                    peakText = $"最活跃月份：{peakIdx + 1}月（{Time.ToString((int)maxVal)}）";
+                    peakText = $"峰值 {peakIdx + 1}月（{Time.ToString((int)maxVal)}）";
                 }
                 for (int m = 0; m < 12; m++)
                 {
@@ -370,7 +550,7 @@ namespace UI.ViewModels
             if (peakDay >= 0)
             {
                 DateTime pd = dateRange[0].Date.AddDays(peakDay);
-                peakText = $"最活跃日期：{pd:MM月dd日}（{Time.ToString((int)maxDay)}）";
+                peakText = $"峰值 {pd:MM月dd日}（{Time.ToString((int)maxDay)}）";
             }
             int labelStep = days <= 10 ? 1 : 5;
             for (int d = 0; d < days; d++)
@@ -414,95 +594,6 @@ namespace UI.ViewModels
                 : Date.ToString("yyyy年MM月dd日") + "使用总时间";
             return new[] { Date.Date, Date.Date };
         }
-
-        #region 今日数据
-        private void LoadTodayData()
-        {
-            IsLoading = true;
-
-            Task.Run(() =>
-            {
-                var list = data.GetDateRangelogList(DateTime.Now.Date, DateTime.Now.Date);
-                var res = MapToChartsData(list);
-
-                IsLoading = false;
-                WeekData = res;
-                AppUsagePieData = BuildAppUsagePieData(res);
-            });
-        }
-
-        private void LoadTodayMoreData()
-        {
-            IsLoading = true;
-            Task.Run(() =>
-            {
-                var appMoreData = data.GetDateRangelogList(DateTime.Now.Date, DateTime.Now.Date, MoreNum, FrequentUseNum);
-                var webMoreData = _webData.GetDateRangeWebSiteList(DateTime.Now.Date, DateTime.Now.Date, MoreNum, FrequentUseNum);
-
-                IsLoading = false;
-                AppMoreData = MapToChartsData(appMoreData);
-                WebMoreData = MapToChartsData(webMoreData);
-            });
-        }
-        #endregion
-
-        #region 本周数据
-        private void LoadThisWeekData()
-        {
-            IsLoading = true;
-
-            Task.Run(() =>
-               {
-                   var list = data.GetThisWeeklogList();
-                   var res = MapToChartsData(list);
-
-                   IsLoading = false;
-                   WeekData = res;
-                   AppUsagePieData = BuildAppUsagePieData(res);
-               });
-
-
-
-        }
-        private void LoadThisWeekMoreData()
-        {
-            IsLoading = true;
-            Task.Run(() =>
-            {
-                var week = Time.GetThisWeekDate();
-                var appMoreData = data.GetDateRangelogList(week[0], week[1], MoreNum, FrequentUseNum);
-                var webMoreData = _webData.GetDateRangeWebSiteList(week[0], week[1], MoreNum, FrequentUseNum);
-
-                IsLoading = false;
-                AppMoreData = MapToChartsData(appMoreData);
-                WebMoreData = MapToChartsData(webMoreData);
-            });
-        }
-        #endregion
-
-        #region 上周数据
-        private void LoadLastWeekData()
-        {
-            //IsLoading = true;
-            //var task = Task.Run(() =>
-            // {
-            //     var list = data.GetLastWeeklogList();
-            //     var res = MapToChartsData(list);
-            //     IsLoading = false;
-            //     return res;
-            // });
-            //WeekData = await task;
-            IsLoading = true;
-            Task.Run(() =>
-            {
-                var list = data.GetLastWeeklogList();
-                var res = MapToChartsData(list);
-                IsLoading = false;
-                WeekData = res;
-            });
-
-        }
-        #endregion
 
         #region 处理数据
         private List<ChartsDataModel> MapToChartsData(IEnumerable<Core.Models.DailyLogModel> list)

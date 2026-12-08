@@ -72,6 +72,19 @@ namespace Core.Servicers.Instances
 
         private void HandleLoadFail(string err, string configText)
         {
+            try
+            {
+                if (File.Exists(fileName))
+                {
+                    string brokenBackup = $"{fileName}.broken-{DateTime.Now:yyyyMMdd-HHmmss}";
+                    File.Copy(fileName, brokenBackup, true);
+                }
+            }
+            catch (Exception backupEx)
+            {
+                Logger.Error("备份损坏配置文件失败: " + backupEx.Message);
+            }
+
             //  创建基础配置
             CreateDefaultConfig();
 
@@ -96,21 +109,46 @@ namespace Core.Servicers.Instances
         }
 
 
+        private readonly object _saveLocker = new object();
+
         public void Save()
         {
             try
             {
-                string dir = Path.GetDirectoryName(fileName);
-                if (!Directory.Exists(dir))
+                lock (_saveLocker)
                 {
-                    Directory.CreateDirectory(dir);
+                    string dir = Path.GetDirectoryName(fileName);
+                    if (!Directory.Exists(dir))
+                    {
+                        Directory.CreateDirectory(dir);
+                    }
+
+                    string json = JsonConvert.SerializeObject(config, Formatting.Indented);
+                    string tempPath = $"{fileName}.{Guid.NewGuid():N}.tmp";
+                    File.WriteAllText(tempPath, json, Encoding.UTF8);
+                    try
+                    {
+                        if (File.Exists(fileName))
+                        {
+                            File.Replace(tempPath, fileName, null);
+                        }
+                        else
+                        {
+                            File.Move(tempPath, fileName);
+                        }
+                    }
+                    finally
+                    {
+                        if (File.Exists(tempPath))
+                        {
+                            try { File.Delete(tempPath); } catch { }
+                        }
+                    }
+
+                    ConfigChanged?.Invoke(oldConfig ?? config, config);
+
+                    CopyToOldConfig();
                 }
-
-                File.WriteAllText(fileName, JsonConvert.SerializeObject(config));
-
-                ConfigChanged?.Invoke(oldConfig ?? config, config);
-
-                CopyToOldConfig();
             }
             catch (Exception ex)
             {

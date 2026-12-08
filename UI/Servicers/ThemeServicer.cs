@@ -133,8 +133,14 @@ namespace UI.Servicers
             }
 
             StateData.ThemeColor = config.General.ThemeColor;
-            Application.Current.Resources["ThemeColor"] = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(config.General.ThemeColor);
-            Application.Current.Resources["ThemeBrush"] = UI.Base.Color.Colors.GetFromString(config.General.ThemeColor);
+            var accentColor = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(config.General.ThemeColor);
+            Application.Current.Resources["ThemeColor"] = accentColor;
+            Application.Current.Resources["ThemeBrush"] = new SolidColorBrush(accentColor);
+            // 自动生成与主强调色协调的浅色选中底色（12% 叠加白底），确保侧栏和控件严格跟随主题色
+            byte softR = (byte)(accentColor.R * 0.12 + 255 * 0.88);
+            byte softG = (byte)(accentColor.G * 0.12 + 255 * 0.88);
+            byte softB = (byte)(accentColor.B * 0.12 + 255 * 0.88);
+            Application.Current.Resources["ThemeSoftBrush"] = new SolidColorBrush(System.Windows.Media.Color.FromRgb(softR, softG, softB));
         }
 
         public void SetMainWindow(MainWindow mainWindow)
@@ -157,12 +163,34 @@ namespace UI.Servicers
             }
         }
 
+        private System.Windows.Threading.DispatcherTimer _windowSizeDebounceTimer;
+
         private void MainWindow_SizeChanged(object sender, SizeChangedEventArgs e)
         {
-            var config = appConfig.GetConfig();
-            config.General.WindowWidth = mainWindow.ActualWidth;
-            config.General.WindowHeight = mainWindow.ActualHeight;
-            appConfig.Save();
+            if (_windowSizeDebounceTimer == null)
+            {
+                _windowSizeDebounceTimer = new System.Windows.Threading.DispatcherTimer
+                {
+                    Interval = TimeSpan.FromMilliseconds(500)
+                };
+                _windowSizeDebounceTimer.Tick += (s, args) =>
+                {
+                    _windowSizeDebounceTimer.Stop();
+                    if (mainWindow == null || mainWindow.IsWindowClosed) return;
+                    var config = appConfig.GetConfig();
+                    if (config?.General == null || !config.General.IsSaveWindowSize) return;
+                    if (Math.Abs(config.General.WindowWidth - mainWindow.ActualWidth) < 1 &&
+                        Math.Abs(config.General.WindowHeight - mainWindow.ActualHeight) < 1)
+                    {
+                        return;
+                    }
+                    config.General.WindowWidth = mainWindow.ActualWidth;
+                    config.General.WindowHeight = mainWindow.ActualHeight;
+                    appConfig.Save();
+                };
+            }
+            _windowSizeDebounceTimer.Stop();
+            _windowSizeDebounceTimer.Start();
         }
 
         public void UpdateWindowStyle()

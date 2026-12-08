@@ -31,12 +31,16 @@ namespace UI
         private readonly ServiceProvider serviceProvider;
         private IMain coreMain;
         private System.Threading.Mutex mutex;
+        private System.Threading.EventWaitHandle _activateEvent;
         //  保活窗口
         private HideWindow keepaliveWindow;
+        private const string ActivateEventName = "Local\\Tai_Poki_ShowMainWindow_Event";
 
         public App()
         {
             DispatcherUnhandledException += App_DispatcherUnhandledException;
+            AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
+            TaskScheduler.UnobservedTaskException += TaskScheduler_UnobservedTaskException;
 
 #if DEBUG
             DispatcherUnhandledException -= App_DispatcherUnhandledException;
@@ -46,6 +50,19 @@ namespace UI
             var serviceCollection = new ServiceCollection();
             ConfigureServices(serviceCollection);
             serviceProvider = serviceCollection.BuildServiceProvider();
+        }
+
+        private void CurrentDomain_UnhandledException(object sender, UnhandledExceptionEventArgs e)
+        {
+            Logger.Error("[后台未捕获异常] " + (e.ExceptionObject?.ToString() ?? "未知异常"));
+            Logger.Save(true);
+        }
+
+        private void TaskScheduler_UnobservedTaskException(object sender, UnobservedTaskExceptionEventArgs e)
+        {
+            Logger.Error("[异步任务未观察异常] " + e.Exception?.ToString());
+            Logger.Save(true);
+            e.SetObserved();
         }
 
         protected override void OnExit(ExitEventArgs e)
@@ -167,12 +184,25 @@ namespace UI
 
         private void OnStartup(object sender, StartupEventArgs e)
         {
-            //  阻止多开进程
+            //  阻止多开进程；二次启动时通过命名事件唤起已有实例的主窗口
             if (IsRuned())
             {
+                try
+                {
+                    if (System.Threading.EventWaitHandle.TryOpenExisting(ActivateEventName, out var existingEvent))
+                    {
+                        using (existingEvent)
+                        {
+                            existingEvent.Set();
+                        }
+                    }
+                }
+                catch { }
                 Shutdown();
                 return;
             }
+
+            StartSingleInstanceListener();
 
             coreMain = serviceProvider.GetService<IMain>();
             var main = serviceProvider.GetService<IMainServicer>();
@@ -189,6 +219,39 @@ namespace UI
 
             //  创建保活窗口
             keepaliveWindow = new HideWindow();
+        }
+
+        private void StartSingleInstanceListener()
+        {
+            try
+            {
+                _activateEvent = new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.AutoReset, ActivateEventName);
+                Task.Run(() =>
+                {
+                    while (_activateEvent != null)
+                    {
+                        try
+                        {
+                            if (_activateEvent.WaitOne())
+                            {
+                                Dispatcher?.BeginInvoke(new Action(() =>
+                                {
+                                    var statusBar = serviceProvider.GetService<IStatusBarIconServicer>();
+                                    statusBar?.ShowMainWindow();
+                                }));
+                            }
+                        }
+                        catch
+                        {
+                            break;
+                        }
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                Logger.Error("StartSingleInstanceListener failed: " + ex.Message);
+            }
         }
     }
 }

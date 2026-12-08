@@ -12,25 +12,16 @@ namespace UI.ViewModels
 {
     public class TimelinePageVM : TimelinePageModel
     {
+        // 协调低刺眼度 8 色板，通过 Knuth 乘数散列按 AppID 稳定分配，跨天不变色且减少相邻撞色
         private static readonly string[] Colors =
         {
-            "#3B5BDB", "#0CA678", "#6366F1", "#F59E0B", "#06B6D4",
-            "#EC4899", "#8B5CF6", "#14B8A6", "#64748B", "#E11D48"
-        };
-
-        private static readonly HashSet<string> BrowserProcessNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            "chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "arc",
-            "360chrome", "360se", "qqbrowser", "sogouexplorer", "chromium",
-            "centbrowser", "floorp", "zen", "browser", "iexplore"
+            "#3B5BDB", "#2B8A9E", "#2F9E7E", "#D9822B", "#6C5CE7", "#C2416C", "#0D9488", "#475569"
         };
 
         private readonly IData _data;
-        private readonly IWebData _webData;
         private readonly IAppData _appData;
         private readonly MainViewModel _main;
         private int _loadVersion;
-        private int _webSiteLoadVersion;
         public Command RefreshCommand { get; set; }
         public Command PreviousDayCommand { get; set; }
         public Command TodayCommand { get; set; }
@@ -47,7 +38,8 @@ namespace UI.ViewModels
             _data = data;
             _main = main;
             _appData = appData;
-            _webData = webData;
+            RangeModeTabs = new System.Collections.ObjectModel.ObservableCollection<string> { "活跃时段", "全天 24h" };
+            RangeModeIndex = 0;
             OpenAppCommand = new Command(value => {
                 if (!(value is int)) return;
                 var app = _appData.GetApp((int)value);
@@ -88,63 +80,23 @@ namespace UI.ViewModels
             HourlyWebSites = new List<TimelineWebSiteItem>();
             Legend = new List<TimelineLegendItem>();
             PropertyChanged += TimelinePageVM_PropertyChanged;
+            _main.OnWindowActivated += Main_OnWindowActivated;
             LoadData();
+        }
+
+        private void Main_OnWindowActivated(object sender, EventArgs e)
+        {
+            if (EndDate.Date == DateTime.Now.Date)
+            {
+                LoadData();
+            }
         }
 
         private void OnSelectSession(object value)
         {
             var session = value as TimelineSessionItem;
             if (session == null) return;
-
-            var app = _appData.GetApp(session.AppID);
-            if (app == null) return;
-
-            if (!IsBrowserProcess(app.Name))
-            {
-                OpenAppCommand.Execute(session.AppID);
-                return;
-            }
-
-            DateTime hourStart = new DateTime(session.StartTime.Year, session.StartTime.Month, session.StartTime.Day, session.StartTime.Hour, 0, 0);
-            DateTime effectiveEnd = session.EndTime > session.StartTime ? session.EndTime.AddSeconds(-1) : session.StartTime;
-            DateTime hourEnd = new DateTime(effectiveEnd.Year, effectiveEnd.Month, effectiveEnd.Day, effectiveEnd.Hour, 59, 59);
-            if (hourEnd < hourStart)
-            {
-                hourEnd = hourStart.AddHours(1).AddSeconds(-1);
-            }
-
-            int version = ++_webSiteLoadVersion;
-            int selectedAppId = session.AppID;
-            string title = $"{session.AppName} · {hourStart:HH:mm} - {hourEnd:HH:mm} 所在小时的网站统计（不重复计入应用总时长）";
-
-            Task.Run(() =>
-            {
-                var sites = _webData.GetDateRangeWebSiteList(hourStart, hourEnd, 15, -1, true) ?? new List<Core.Models.Db.WebSiteModel>();
-                var items = sites.Select(s => new TimelineWebSiteItem
-                {
-                    Site = s,
-                    Title = string.IsNullOrWhiteSpace(s.Title) ? s.Domain : s.Title,
-                    Domain = s.Domain,
-                    DurationText = Time.ToString(s.Duration)
-                }).ToList();
-
-                System.Windows.Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
-                {
-                    if (version != _webSiteLoadVersion) return;
-                    SelectedBrowserAppID = selectedAppId;
-                    HourlyWebSitesTitle = title;
-                    HourlyWebSites = items;
-                    HasHourlyWebSites = items.Count > 0;
-                    HourlyWebSitesEmptyText = items.Count == 0 ? "该小时暂无浏览器扩展上报的网站记录。" : string.Empty;
-                    ShowHourlyWebSites = true;
-                }));
-            });
-        }
-
-        private static bool IsBrowserProcess(string processName)
-        {
-            if (string.IsNullOrWhiteSpace(processName)) return false;
-            return BrowserProcessNames.Contains(processName.Trim());
+            OpenAppCommand.Execute(session.AppID);
         }
 
         private void TimelinePageVM_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -169,120 +121,135 @@ namespace UI.ViewModels
 
             Task.Run(() =>
             {
-                var records = _data.GetAppSessions(start, end);
-                var appIDs = records.Select(m => m.AppModelID).Distinct().OrderBy(m => m).ToList();
-                var colorMap = new Dictionary<int, string>();
-                for (int i = 0; i < appIDs.Count; i++)
+                try
                 {
-                    colorMap[appIDs[i]] = Colors[i % Colors.Length];
-                }
+                    var records = _data.GetAppSessions(start, end);
 
-                DateTime dayStart = start.Date;
-                DateTime dayEnd = end.Date.AddDays(1);
-                var clippedItems = new List<TimelineSessionItem>();
-                foreach (var m in records)
-                {
-                    if (m.Duration <= 0 || m.EndTime <= m.StartTime) continue;
-                    DateTime from = m.StartTime < dayStart ? dayStart : m.StartTime;
-                    DateTime to = m.EndTime > dayEnd ? dayEnd : m.EndTime;
-                    if (to <= from) continue;
-                    double fullSpan = (m.EndTime - m.StartTime).TotalSeconds;
-                    int clippedDuration = (from == m.StartTime && to == m.EndTime)
-                        ? m.Duration
-                        : (int)Math.Round(Math.Min(m.Duration, fullSpan) * (to - from).TotalSeconds / fullSpan);
-                    if (clippedDuration <= 0) continue;
-                    clippedItems.Add(new TimelineSessionItem()
+                    DateTime dayStart = start.Date;
+                    DateTime dayEnd = end.Date.AddDays(1);
+                    var clippedItems = new List<TimelineSessionItem>();
+                    foreach (var m in records)
                     {
-                        AppID = m.AppModelID,
-                        AppName = !string.IsNullOrEmpty(m.AppAlias) ? m.AppAlias
-                            : !string.IsNullOrEmpty(m.AppDescription) ? m.AppDescription
-                            : string.IsNullOrEmpty(m.AppName) ? "未知应用" : m.AppName,
-                        IconFile = m.IconFile,
-                        StartTime = from,
-                        EndTime = to,
-                        Duration = clippedDuration,
-                        Color = colorMap[m.AppModelID]
-                    });
-                }
+                        if (m.Duration <= 0 || m.EndTime <= m.StartTime) continue;
+                        DateTime from = m.StartTime < dayStart ? dayStart : m.StartTime;
+                        DateTime to = m.EndTime > dayEnd ? dayEnd : m.EndTime;
+                        if (to <= from) continue;
+                        double fullSpan = (m.EndTime - m.StartTime).TotalSeconds;
+                        int clippedDuration = (from == m.StartTime && to == m.EndTime)
+                            ? m.Duration
+                            : (int)Math.Round(Math.Min(m.Duration, fullSpan) * (to - from).TotalSeconds / fullSpan);
+                        if (clippedDuration <= 0) continue;
+                        uint hash = unchecked((uint)m.AppModelID * 2654435761u);
+                        string stableColor = Colors[hash % (uint)Colors.Length];
+                        clippedItems.Add(new TimelineSessionItem()
+                        {
+                            AppID = m.AppModelID,
+                            AppName = !string.IsNullOrEmpty(m.AppAlias) ? m.AppAlias
+                                : !string.IsNullOrEmpty(m.AppDescription) ? m.AppDescription
+                                : string.IsNullOrEmpty(m.AppName) ? "未知应用" : m.AppName,
+                            IconFile = m.IconFile,
+                            StartTime = from,
+                            EndTime = to,
+                            Duration = clippedDuration,
+                            Color = stableColor
+                        });
+                    }
 
-                var mergedAll = MergeTimelineSessions(clippedItems);
-                var sessions = mergedAll.Where(m => m.Duration > 60).OrderBy(m => m.StartTime).ToList();
+                    var mergedAll = MergeTimelineSessions(clippedItems);
+                    var sessions = mergedAll.Where(m => m.Duration > 60).OrderBy(m => m.StartTime).ToList();
 
-                var visibleAppIds = new HashSet<int>(sessions
-                    .GroupBy(m => m.AppID)
-                    .OrderByDescending(g => g.Sum(x => x.Duration))
-                    .Take(12)
-                    .Select(g => g.Key));
+                    var visibleAppIds = new HashSet<int>(sessions
+                        .GroupBy(m => m.AppID)
+                        .OrderByDescending(g => g.Sum(x => x.Duration))
+                        .Take(12)
+                        .Select(g => g.Key));
 
-                int hiddenShortSegmentCount = mergedAll.Count(m => m.Duration <= 60);
-                int totalAppCount = mergedAll.Select(m => m.AppID).Distinct().Count();
-                int hiddenAppCount = Math.Max(0, totalAppCount - visibleAppIds.Count);
+                    int hiddenShortSegmentCount = mergedAll.Count(m => m.Duration <= 60);
+                    int totalAppCount = mergedAll.Select(m => m.AppID).Distinct().Count();
+                    int hiddenAppCount = Math.Max(0, totalAppCount - visibleAppIds.Count);
+                    int totalRecordedSec = mergedAll.Sum(m => m.Duration);
+                    var longestBlock = mergedAll.OrderByDescending(m => m.Duration).FirstOrDefault();
 
-                var allRecorded = mergedAll
-                    .OrderByDescending(m => m.StartTime)
-                    .Select(m => new TimelineSessionItem
+                    var allRecorded = clippedItems
+                        .OrderByDescending(m => m.StartTime)
+                        .Select(m => new TimelineSessionItem
+                        {
+                            AppID = m.AppID,
+                            AppName = m.AppName,
+                            IconFile = m.IconFile,
+                            StartTime = m.StartTime,
+                            EndTime = m.EndTime,
+                            Duration = m.Duration,
+                            Color = m.Color,
+                            TimeRangeText = $"{m.StartTime:HH:mm:ss} - {m.EndTime:HH:mm:ss}",
+                            DurationText = Time.ToString(m.Duration),
+                            IsHiddenInChart = m.Duration <= 60 || !visibleAppIds.Contains(m.AppID)
+                        })
+                        .ToList();
+
+                    var legend = sessions
+                        .GroupBy(m => new { m.AppID, m.AppName, m.Color })
+                        .Select(g => new TimelineLegendItem()
+                        {
+                            AppName = g.Key.AppName,
+                            Color = g.Key.Color,
+                            DurationText = Time.ToString(g.Sum(m => m.Duration))
+                        })
+                        .OrderByDescending(m => sessions.Where(s => s.AppName == m.AppName).Sum(s => s.Duration))
+                        .ToList();
+
+                    if (version != _loadVersion)
                     {
-                        AppID = m.AppID,
-                        AppName = m.AppName,
-                        IconFile = m.IconFile,
-                        StartTime = m.StartTime,
-                        EndTime = m.EndTime,
-                        Duration = m.Duration,
-                        Color = m.Color,
-                        TimeRangeText = $"{m.StartTime:HH:mm:ss} - {m.EndTime:HH:mm:ss}",
-                        DurationText = Time.ToString(m.Duration),
-                        IsHiddenInChart = m.Duration <= 60 || !visibleAppIds.Contains(m.AppID)
-                    })
-                    .ToList();
+                        return;
+                    }
 
-                var legend = sessions
-                    .GroupBy(m => new { m.AppID, m.AppName, m.Color })
-                    .Select(g => new TimelineLegendItem()
+                    HasError = false;
+                    LoadErrorText = string.Empty;
+                    Sessions = sessions;
+                    AllRecordedSessions = allRecorded;
+                    HasRecordedSessions = allRecorded.Count > 0;
+                    Legend = legend;
+                    ChartHeight = Math.Max(260, Math.Min(12, Math.Max(1, legend.Count)) * 46 + 96);
+
+                    if (allRecorded.Count == 0)
                     {
-                        AppName = g.Key.AppName,
-                        Color = g.Key.Color,
-                        DurationText = Time.ToString(g.Sum(m => m.Duration))
-                    })
-                    .OrderByDescending(m => sessions.Where(s => s.AppName == m.AppName).Sum(s => s.Duration))
-                    .ToList();
-
-                if (version != _loadVersion)
-                {
-                    return;
-                }
-
-                Sessions = sessions;
-                AllRecordedSessions = allRecorded;
-                HasRecordedSessions = allRecorded.Count > 0;
-                Legend = legend;
-                ChartHeight = Math.Max(300, Math.Min(12, legend.Count) * 42 + 115);
-
-                if (allRecorded.Count == 0)
-                {
-                    EmptyChartText = "这一天还没有精确的应用使用记录";
-                    HiddenSummaryText = string.Empty;
-                    TimelineHint = "暂无已记录的使用片段。";
-                    ShowAllRecorded = false;
-                    ToggleAllRecordedText = "查看全部已记录片段";
-                }
-                else if (sessions.Count == 0)
-                {
-                    EmptyChartText = $"当天共有 {allRecorded.Count} 条已记录片段，均不超过 1 分钟而被默认折叠";
-                    HiddenSummaryText = $"已隐藏 {hiddenShortSegmentCount} 个短片段、{hiddenAppCount} 个应用";
-                    TimelineHint = "点击右侧按钮可展开查看全部已记录片段。";
-                }
-                else
-                {
-                    EmptyChartText = "这一天还没有精确的应用使用记录";
-                    if (hiddenShortSegmentCount > 0 || hiddenAppCount > 0)
-                    {
-                        HiddenSummaryText = $"默认视图已隐藏 {hiddenShortSegmentCount} 个短片段、{hiddenAppCount} 个应用";
+                        DayFocusSummary = "当日暂无应用使用片段";
+                        EmptyChartText = "这一天还没有精确的应用使用记录";
+                        HiddenSummaryText = string.Empty;
+                        TimelineHint = "暂无已记录的使用片段。";
+                        ShowAllRecorded = false;
+                        ToggleAllRecordedText = "查看全部已记录片段";
                     }
                     else
                     {
-                        HiddenSummaryText = $"共 {allRecorded.Count} 条已记录片段，已全部显示";
+                        string longestText = longestBlock != null
+                            ? $"最长连续：{longestBlock.AppName} {Time.ToString(longestBlock.Duration)}"
+                            : string.Empty;
+                        DayFocusSummary = $"当日总记录 {Time.ToString(totalRecordedSec)} · {totalAppCount} 个应用" +
+                                          (string.IsNullOrEmpty(longestText) ? string.Empty : " · " + longestText);
+
+                        if (sessions.Count == 0)
+                        {
+                            EmptyChartText = $"当天共有 {allRecorded.Count} 条已记录片段，均不超过 1 分钟而被默认折叠";
+                            HiddenSummaryText = $"已折叠 {hiddenShortSegmentCount} 个短片段（≤1分钟）";
+                            TimelineHint = "点击右侧可展开查看全部原始已记录片段。";
+                        }
+                        else
+                        {
+                            EmptyChartText = "这一天还没有精确的应用使用记录";
+                            HiddenSummaryText = (hiddenShortSegmentCount > 0 || hiddenAppCount > 0)
+                                ? $"默认视图已折叠 {hiddenShortSegmentCount} 个短片段、{hiddenAppCount} 个次要应用"
+                                : $"共 {allRecorded.Count} 条原始片段，均已呈现";
+                            TimelineHint = "同一应用间隔不超过 1 分钟的片段自动合并显示，时长不含间隔。";
+                        }
                     }
-                    TimelineHint = "同一应用间隔不超过 1 分钟的片段合并显示，隐藏累计使用不超过 1 分钟的记录；时长不含间隔，最多显示 12 个应用。";
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error("TimelinePageVM LoadData error: " + ex);
+                    if (version != _loadVersion) return;
+                    HasError = true;
+                    LoadErrorText = "读取时间轴数据失败，请点击重试。";
                 }
             });
         }
@@ -324,6 +291,7 @@ namespace UI.ViewModels
         public override void Dispose()
         {
             PropertyChanged -= TimelinePageVM_PropertyChanged;
+            _main.OnWindowActivated -= Main_OnWindowActivated;
             base.Dispose();
         }
     }

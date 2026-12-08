@@ -536,19 +536,6 @@ namespace UI.ViewModels
                         Data = item
                     });
                 }
-
-                var webCategories = _webData.GetWebSiteCategories();
-                var webCategoryData = new List<WebCategoryModel>();
-
-                foreach (var item in webCategories)
-                {
-                    webCategoryData.Add(new WebCategoryModel()
-                    {
-                        Data = item,
-                        Count = _webData.GetWebSitesCount(item.ID)
-                    });
-                }
-                WebCategoryData = new System.Collections.ObjectModel.ObservableCollection<WebCategoryModel>(webCategoryData);
             });
         }
 

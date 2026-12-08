@@ -21,6 +21,15 @@ namespace UI.ViewModels
         public Command OnSelectedCommand { get; set; }
         public Command GotoPageCommand { get; set; }
         public Command TogglePauseCommand { get; set; }
+        public event EventHandler OnWindowActivated;
+
+        private DateTime _lastActivatedRefresh = DateTime.MinValue;
+        public void NotifyWindowActivated()
+        {
+            if ((DateTime.Now - _lastActivatedRefresh).TotalSeconds < 3) return;
+            _lastActivatedRefresh = DateTime.Now;
+            OnWindowActivated?.Invoke(this, EventArgs.Empty);
+        }
 
         private string[] pages = { nameof(IndexPage), nameof(TimelinePage), nameof(ChartPage), nameof(DataPage), nameof(CategoryPage) };
         public MainViewModel(
@@ -56,10 +65,26 @@ namespace UI.ViewModels
         private void SyncPauseBadge()
         {
             bool paused = _main.IsPaused;
+            bool sleeping = _main.IsSleeping;
             IsPaused = paused;
-            PauseStatusText = paused ? "已暂停" : "统计中";
-            PauseBadgeBg = paused ? "#FEF2F2" : "#ECFDF5";
-            PauseBadgeFg = paused ? "#DC2626" : "#059669";
+            if (paused)
+            {
+                PauseStatusText = "已暂停";
+                PauseBadgeBg = "#FEF2F2";
+                PauseBadgeFg = "#DC2626";
+            }
+            else if (sleeping)
+            {
+                PauseStatusText = "空闲暂挂";
+                PauseBadgeBg = "#FFFBEB";
+                PauseBadgeFg = "#B45309";
+            }
+            else
+            {
+                PauseStatusText = "统计中";
+                PauseBadgeBg = "#ECFDF5";
+                PauseBadgeFg = "#047857";
+            }
         }
 
         private void MainViewModel_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -147,8 +172,7 @@ namespace UI.ViewModels
             {
                 UnSelectedIcon = Controls.Base.IconTypes.Calendar,
                 SelectedIcon = IconTypes.CalendarSolid,
-                //Icon = Controls.Base.IconTypes.BIDashboard,
-                Title = "详细",
+                Title = "应用列表",
                 ID = 3,
                 Uri = nameof(DataPage),
 

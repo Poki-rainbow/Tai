@@ -33,6 +33,8 @@ namespace UI.ViewModels
         private int appCount_ = 0;
         public Command ToDetailCommand { get; set; }
         public Command RefreshCommand { get; set; }
+        public Command PreviousPeriodCommand { get; set; }
+        public Command NextPeriodCommand { get; set; }
         public List<SelectItemModel> ChartDataModeOptions { get; set; }
 
         public ChartPageVM(IData data, ICategorys categorys, MainViewModel mainVM, IAppContextMenuServicer appContextMenuServicer, IInputServicer inputServicer, IWebData webData_, IWebSiteContextMenuServicer webSiteContextMenu_)
@@ -47,6 +49,9 @@ namespace UI.ViewModels
 
             ToDetailCommand = new Command(new Action<object>(OnTodetailCommand));
             RefreshCommand = new Command(new Action<object>(OnRefreshCommand));
+            PreviousPeriodCommand = new Command(_ => ShiftPeriod(-1));
+            NextPeriodCommand = new Command(_ => ShiftPeriod(1));
+            mainVM.OnWindowActivated += MainVM_OnWindowActivated;
 
             TabbarData = new System.Collections.ObjectModel.ObservableCollection<string>()
             {
@@ -104,8 +109,49 @@ namespace UI.ViewModels
         {
             base.Dispose();
             PropertyChanged -= ChartPageVM_PropertyChanged;
+            inputServicer.OnKeyUpInput -= InputServicer_OnKeyUpInput;
+            mainVM.OnWindowActivated -= MainVM_OnWindowActivated;
             Data = null;
             TopData = null;
+        }
+
+        private void MainVM_OnWindowActivated(object sender, EventArgs e)
+        {
+            DateTime today = DateTime.Now.Date;
+            bool isCurrent =
+                (TabbarSelectedIndex == 0 && Date.Date == today) ||
+                (TabbarSelectedIndex == 1 && SharedDateSelection.WeekRange(WeekDate)[1] >= today) ||
+                (TabbarSelectedIndex == 2 && MonthDate.Year == today.Year && MonthDate.Month == today.Month) ||
+                (TabbarSelectedIndex == 3 && YearDate.Year == today.Year);
+            if (isCurrent)
+            {
+                LoadData();
+            }
+        }
+
+        private void ShiftPeriod(int delta)
+        {
+            DateTime today = DateTime.Now.Date;
+            if (TabbarSelectedIndex == 0)
+            {
+                DateTime target = Date.Date.AddDays(delta);
+                if (delta < 0 || target <= today) Date = target;
+            }
+            else if (TabbarSelectedIndex == 1)
+            {
+                DateTime target = WeekDate.Date.AddDays(delta * 7);
+                if (delta < 0 || SharedDateSelection.WeekRange(target)[0] <= today) WeekDate = target;
+            }
+            else if (TabbarSelectedIndex == 2)
+            {
+                DateTime target = MonthDate.Date.AddMonths(delta);
+                if (delta < 0 || new DateTime(target.Year, target.Month, 1) <= new DateTime(today.Year, today.Month, 1)) MonthDate = target;
+            }
+            else if (TabbarSelectedIndex == 3)
+            {
+                DateTime target = YearDate.Date.AddYears(delta);
+                if (delta < 0 || target.Year <= today.Year) YearDate = target;
+            }
         }
         private void OnTodetailCommand(object obj)
         {
@@ -630,28 +676,28 @@ namespace UI.ViewModels
             //  使用总时长
             var lastTotalTime = data.GetRangeTotalData(dateStart, dateEnd).Sum();
 
-            double diffTotalTime = ((totalTime_ - lastTotalTime) / lastTotalTime) * 100;
-            if (totalTime_ > 0 && lastTotalTime == 0)
+            if (lastTotalTime <= 0)
             {
-                diffTotalTime = 100;
-            }
-            else if (totalTime_ == 0 && lastTotalTime == 0)
-            {
-                diffTotalTime = 0;
-            }
-            if (diffTotalTime > 0)
-            {
-                DiffTotalTimeType = "1";
-            }
-            else if (diffTotalTime < 0)
-            {
-                DiffTotalTimeType = "-1";
+                DiffTotalTimeType = "0";
+                DiffTotalTimeValue = totalTime_ > 0 ? "无上期基线" : string.Empty;
             }
             else
             {
-                DiffTotalTimeType = "0";
+                double diffTotalTime = ((totalTime_ - lastTotalTime) / lastTotalTime) * 100;
+                if (diffTotalTime > 0)
+                {
+                    DiffTotalTimeType = "1";
+                }
+                else if (diffTotalTime < 0)
+                {
+                    DiffTotalTimeType = "-1";
+                }
+                else
+                {
+                    DiffTotalTimeType = "0";
+                }
+                DiffTotalTimeValue = DiffTotalTimeType == "0" ? "持平" : Math.Abs(diffTotalTime).ToString("f1") + "%";
             }
-            DiffTotalTimeValue = DiffTotalTimeType == "0" ? string.Empty : diffTotalTime == 100 ? "100%" : Math.Abs(diffTotalTime).ToString("f2") + "%";
 
             int diffAppCount = appCount_ - lastAppCount;
             if (diffAppCount > 0)
@@ -667,10 +713,6 @@ namespace UI.ViewModels
                 DiffAppCountType = "0";
             }
             DiffAppCountValue = DiffAppCountType == "0" ? string.Empty : Math.Abs(diffAppCount).ToString();
-
-            LastWebTotalTime = _webData.GetBrowseDurationTotal(dateStart, dateEnd);
-            LastWebSiteCount = _webData.GetBrowseSitesTotal(dateStart, dateEnd);
-            LastWebPageCount = _webData.GetBrowsePagesTotal(dateStart, dateEnd);
         }
 
         private List<ChartsDataModel> MapToChartsData(IEnumerable<Core.Models.DailyLogModel> list)
@@ -796,13 +838,7 @@ namespace UI.ViewModels
         #region 网页数据
         private void LoadWebData(DateTime start_, DateTime end_)
         {
-            LoadCategoriesStatistics(start_, end_);
-            LoadWebBrowseDataStatistics(start_, end_);
-            LoadWebSitesTopData(start_, end_);
-            WebTotalTime = _webData.GetBrowseDurationTotal(start_, end_);
-            WebSiteCount = _webData.GetBrowseSitesTotal(start_, end_);
-            WebPageCount = _webData.GetBrowsePagesTotal(start_, end_);
-            WebTotalTimeText = Time.ToHoursString(WebTotalTime);
+            // 网页统计功能已停用，不再执行隐藏网页查库
         }
 
         /// <summary>

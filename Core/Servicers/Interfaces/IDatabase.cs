@@ -22,5 +22,13 @@ namespace Core.Servicers.Interfaces
         /// 校验并从指定备份文件恢复整库，恢复前会自动备份当前库，返回恢复前自动备份的路径
         /// </summary>
         string RestoreDatabase(string backupPath);
+        /// <summary>
+        /// 导出完整换机迁移包（.zip），包含一致性数据库、AppConfig.json、应用图标与版本清单
+        /// </summary>
+        string ExportMigrationPackage(string targetZipPath);
+        /// <summary>
+        /// 校验并导入换机迁移包（.zip），导入前自动备份当前库与配置，返回原库安全备份路径
+        /// </summary>
+        string ImportMigrationPackage(string packageZipPath);
     }
 }

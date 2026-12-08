@@ -2,6 +2,7 @@
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:select="clr-namespace:UI.Controls.Select"
+      xmlns:base="clr-namespace:UI.Controls.Base"
       xmlns:timeline="clr-namespace:UI.Controls.Timeline"
       Title="TimelinePage" Foreground="{DynamicResource StandardTextBrush}" Background="Transparent">
     <Page.ContextMenu>
@@ -9,25 +10,77 @@
             <MenuItem Header="刷新" Command="{Binding RefreshCommand}"/>
         </ContextMenu>
     </Page.ContextMenu>
-    <StackPanel Margin="22,18,22,22">
-        <Grid Margin="0,0,0,14">
-            <TextBlock Text="时间轴" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
-            <select:DateSelect HorizontalAlignment="Right" Date="{Binding EndDate,Mode=TwoWay}"/>
+    <StackPanel Margin="24,14,24,24">
+        <!-- 顶部栏：标题 + 快捷切日 -->
+        <Grid Margin="0,0,0,16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <TextBlock Text="时间轴" FontSize="22" FontWeight="Bold" VerticalAlignment="Center"/>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Content="‹" Command="{Binding PreviousDayCommand}" ToolTip="前一天" Cursor="Hand" Margin="0,0,6,0" FocusVisualStyle="{x:Null}">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bd" Width="32" Height="32" CornerRadius="8" Background="{DynamicResource StandardBackgroundBrush}"
+                                    BorderBrush="{DynamicResource SettingPanelBorderBrush}" BorderThickness="1">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.FontSize="15" TextElement.Foreground="{DynamicResource SubTextBrush}"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBackgroundBrush}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+                <select:DateSelect Date="{Binding EndDate,Mode=TwoWay}"/>
+                <Button Content="›" Command="{Binding NextDayCommand}" ToolTip="后一天" Cursor="Hand" Margin="6,0,0,0" FocusVisualStyle="{x:Null}">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bd" Width="32" Height="32" CornerRadius="8" Background="{DynamicResource StandardBackgroundBrush}"
+                                    BorderBrush="{DynamicResource SettingPanelBorderBrush}" BorderThickness="1">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.FontSize="15" TextElement.Foreground="{DynamicResource SubTextBrush}"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBackgroundBrush}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+            </StackPanel>
         </Grid>
 
+        <!-- 读取失败态（可重试） -->
+        <base:View Condition="True" Value="{Binding HasError}">
+            <Border Padding="24" CornerRadius="12" Background="{DynamicResource SettingPanelBgBrush}"
+                    BorderBrush="{DynamicResource SettingPanelBorderBrush}" BorderThickness="1" Margin="0,0,0,16">
+                <StackPanel HorizontalAlignment="Center">
+                    <TextBlock Text="{Binding LoadErrorText}" FontSize="14" Foreground="{DynamicResource SubTextBrush}" HorizontalAlignment="Center"/>
+                    <Button Content="重新加载" Command="{Binding RefreshCommand}" Margin="0,12,0,0" Padding="16,7" Cursor="Hand"
+                            Background="{DynamicResource ThemeBrush}" Foreground="White" BorderThickness="0" FontSize="13"/>
+                </StackPanel>
+            </Border>
+        </base:View>
+
+        <!-- 极简主时间轴卡片 -->
         <Border Padding="20" CornerRadius="12" Background="{DynamicResource SettingPanelBgBrush}"
                 BorderBrush="{DynamicResource SettingPanelBorderBrush}" BorderThickness="1">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="auto"/>
-                    <RowDefinition Height="*"/>
-                </Grid.RowDefinitions>
-                <TextBlock Text="{Binding TimelineTitle}" FontSize="15" FontWeight="SemiBold"/>
-                <timeline:TimelineChart Grid.Row="1" Margin="0,12,0,0" Height="{Binding ChartHeight}"
+            <StackPanel>
+                <TextBlock Text="{Binding TimelineTitle}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource StandardTextBrush}"/>
+                <TextBlock Text="{Binding DayFocusSummary}" FontSize="13" Typography.NumeralAlignment="Tabular"
+                           Foreground="{DynamicResource SubTextBrush}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+
+                <timeline:TimelineChart Margin="0,14,0,0" Height="{Binding ChartHeight}"
                                         OpenAppCommand="{Binding OpenAppCommand}"
+                                        SelectSessionCommand="{Binding SelectSessionCommand}"
                                         Data="{Binding Sessions}"
                                         EndDate="{Binding EndDate}" EmptyText="{Binding EmptyChartText}"/>
-            </Grid>
+            </StackPanel>
         </Border>
     </StackPanel>
 </Page>

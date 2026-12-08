@@ -156,7 +156,8 @@ namespace UI.Controls.Charts
             }
             else if (radius >= 45 && visibleData.Count > 0)
             {
-                RenderDonutCenter(visibleData[0], centerX, centerY, radius);
+                var primary = visibleData.OrderByDescending(m => m.Value).First();
+                RenderDonutCenter(primary, centerX, centerY, radius);
             }
         }
 
@@ -190,30 +191,32 @@ namespace UI.Controls.Charts
             _centerPercentText = new TextBlock
             {
                 Text = _defaultCenterPercent,
-                FontSize = Math.Max(16, Math.Min(22, innerRadius * 0.34)),
+                FontSize = Math.Max(18, Math.Min(24, innerRadius * 0.36)),
                 FontWeight = FontWeights.Bold,
-                Foreground = new SolidColorBrush(Color.FromRgb(30, 41, 59)),
+                Foreground = TryFindResource("StandardTextBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(15, 23, 42)),
                 TextAlignment = TextAlignment.Center
             };
+            System.Windows.Documents.Typography.SetNumeralAlignment(_centerPercentText, FontNumeralAlignment.Tabular);
             _centerNameText = new TextBlock
             {
                 Text = _defaultCenterName,
-                FontSize = 11,
+                FontSize = 13,
                 FontWeight = FontWeights.Medium,
-                Foreground = new SolidColorBrush(Color.FromRgb(100, 116, 139)),
+                Foreground = TryFindResource("SubTextBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(71, 85, 105)),
                 TextAlignment = TextAlignment.Center,
                 TextTrimming = TextTrimming.CharacterEllipsis,
-                Margin = new Thickness(0, 2, 0, 0)
+                Margin = new Thickness(0, 3, 0, 0)
             };
             _centerSubText = new TextBlock
             {
                 Text = _defaultCenterSub,
-                FontSize = 10,
-                Foreground = new SolidColorBrush(Color.FromRgb(148, 163, 184)),
+                FontSize = 12,
+                Foreground = TryFindResource("MutedTextBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(82, 96, 113)),
                 TextAlignment = TextAlignment.Center,
                 TextTrimming = TextTrimming.CharacterEllipsis,
-                Margin = new Thickness(0, 1, 0, 0)
+                Margin = new Thickness(0, 2, 0, 0)
             };
+            System.Windows.Documents.Typography.SetNumeralAlignment(_centerSubText, FontNumeralAlignment.Tabular);
 
             panel.Children.Add(_centerPercentText);
             panel.Children.Add(_centerNameText);

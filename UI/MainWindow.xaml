@@ -18,15 +18,15 @@
                   ToastIcon="{Binding ToastIcon}"
                   ToastType="{Binding ToastType}"
                   >
-    <!--左侧现代竖向导航 + 右侧全高浅色内容区-->
-    <Grid Margin="0,32,0,0">
+    <!--左侧贯通至顶部的现代竖向导航 + 右侧浅色画廊内容区（单一品牌头，去双 Logo）-->
+    <Grid Margin="0">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="156"/>
+            <ColumnDefinition Width="164"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
         <!-- 左侧竖导航 -->
-        <Border Grid.Column="0" Background="#FFFFFF" BorderBrush="{DynamicResource WindowContentBorder}" BorderThickness="0,1,1,0" Padding="12,16,12,14">
+        <Border Grid.Column="0" Background="{DynamicResource SidebarBgBrush}" BorderBrush="{DynamicResource WindowContentBorder}" BorderThickness="0,0,1,0" Padding="12,16,12,14">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -34,16 +34,15 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <!-- 顶部品牌 -->
-                <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,18">
-                    <Image Source="/Resources/Icons/tai32.ico" Width="24" Height="24" VerticalAlignment="Center"/>
-                    <TextBlock Text="Tai" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource StandardTextBrush}" VerticalAlignment="Center" Margin="9,0,0,0"/>
+                <!-- 顶部唯一品牌头 -->
+                <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,2,0,22">
+                    <Image Source="/Resources/Icons/tai32.ico" Width="22" Height="22" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <TextBlock Text="Tai" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource StandardTextBrush}" VerticalAlignment="Center" Margin="9,0,0,0"/>
                 </StackPanel>
 
                 <!-- 竖排导航菜单 -->
                 <ListBox Grid.Row="1" ItemsSource="{Binding Items}" SelectedItem="{Binding NavSelectedItem, Mode=TwoWay}"
-                         Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                         FocusVisualStyle="{x:Null}">
+                         Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <i:Interaction.Triggers>
                         <i:EventTrigger EventName="SelectionChanged">
                             <i:InvokeCommandAction Command="{Binding OnSelectedCommand}"/>
@@ -57,24 +56,24 @@
                             <Setter Property="Template">
                                 <Setter.Value>
                                     <ControlTemplate TargetType="ListBoxItem">
-                                        <Border x:Name="ItemBg" CornerRadius="9" Padding="10,9" Background="Transparent">
+                                        <Border x:Name="ItemBg" CornerRadius="8" Padding="10,9" Background="Transparent">
                                             <Grid>
-                                                <Border x:Name="Indicator" Width="3" Height="14" CornerRadius="2" HorizontalAlignment="Left"
+                                                <Border x:Name="Indicator" Width="3" Height="14" CornerRadius="1.5" HorizontalAlignment="Left"
                                                         Background="{DynamicResource ThemeBrush}" Visibility="Collapsed"/>
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                                    <base:Icon x:Name="NavIcon" IconType="{Binding UnSelectedIcon}" FontSize="14" Foreground="#64748B" VerticalAlignment="Center"/>
-                                                    <TextBlock x:Name="Label" Text="{Binding Title}" FontSize="13" Foreground="#475569"
+                                                    <base:Icon x:Name="NavIcon" IconType="{Binding UnSelectedIcon}" FontSize="14" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center"/>
+                                                    <TextBlock x:Name="Label" Text="{Binding Title}" FontSize="13" Foreground="{DynamicResource SubTextBrush}"
                                                                VerticalAlignment="Center" Margin="9,0,0,0"/>
                                                 </StackPanel>
                                             </Grid>
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsSelected" Value="True">
-                                                <Setter TargetName="ItemBg" Property="Background" Value="#EEF2FF"/>
+                                                <Setter TargetName="ItemBg" Property="Background" Value="{DynamicResource ThemeSoftBrush}"/>
                                                 <Setter TargetName="Indicator" Property="Visibility" Value="Visible"/>
                                                 <Setter TargetName="NavIcon" Property="IconType" Value="{Binding SelectedIcon}"/>
-                                                <Setter TargetName="NavIcon" Property="Foreground" Value="#2B4ACB"/>
-                                                <Setter TargetName="Label" Property="Foreground" Value="#2B4ACB"/>
+                                                <Setter TargetName="NavIcon" Property="Foreground" Value="{DynamicResource ThemeBrush}"/>
+                                                <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource ThemeBrush}"/>
                                                 <Setter TargetName="Label" Property="FontWeight" Value="SemiBold"/>
                                             </Trigger>
                                             <MultiTrigger>
@@ -82,9 +81,9 @@
                                                     <Condition Property="IsMouseOver" Value="True"/>
                                                     <Condition Property="IsSelected" Value="False"/>
                                                 </MultiTrigger.Conditions>
-                                                <Setter TargetName="ItemBg" Property="Background" Value="#F1F5F9"/>
-                                                <Setter TargetName="NavIcon" Property="Foreground" Value="#1E293B"/>
-                                                <Setter TargetName="Label" Property="Foreground" Value="#1E293B"/>
+                                                <Setter TargetName="ItemBg" Property="Background" Value="{DynamicResource HoverBackgroundBrush}"/>
+                                                <Setter TargetName="NavIcon" Property="Foreground" Value="{DynamicResource StandardTextBrush}"/>
+                                                <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource StandardTextBrush}"/>
                                             </MultiTrigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
@@ -94,32 +93,50 @@
                     </ListBox.ItemContainerStyle>
                 </ListBox>
 
-                <!-- 底部：实时统计状态 + 设置（统一矢量图标，无 Emoji） -->
+                <!-- 底部：无边框设置导航（已按需移除左下角暂停/统计状态按钮） -->
                 <StackPanel Grid.Row="2" Margin="0,12,0,0">
-                    <Button Command="{Binding TogglePauseCommand}" Cursor="Hand" ToolTip="点击一键暂停或恢复应用时长统计"
-                            Background="Transparent" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch" FocusVisualStyle="{x:Null}">
-                        <Border Background="{Binding PauseBadgeBg}" CornerRadius="9" Padding="10,8">
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <Ellipse Width="7" Height="7" Fill="{Binding PauseBadgeFg}" VerticalAlignment="Center" Margin="0,0,7,0"/>
-                                <TextBlock Text="{Binding PauseStatusText}" Foreground="{Binding PauseBadgeFg}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Border>
-                    </Button>
-                    <Button Command="{Binding GotoPageCommand}" CommandParameter="SettingPage" Cursor="Hand" Margin="0,8,0,0"
-                            Background="Transparent" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch" FocusVisualStyle="{x:Null}">
-                        <Border CornerRadius="9" Padding="10,8" BorderThickness="1" BorderBrush="{DynamicResource WindowContentBorder}" Background="#F8FAFC">
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <base:Icon IconType="Settings" FontSize="13" Foreground="{DynamicResource DefaultTextBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <TextBlock Text="设置" FontSize="12" Foreground="{DynamicResource DefaultTextBrush}" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Border>
+                    <Border BorderBrush="{DynamicResource SettingPanelSpliteLineBrush}" BorderThickness="0,1,0,0" Margin="4,0,4,10"/>
+                    <Button Command="{Binding GotoPageCommand}" CommandParameter="SettingPage" Cursor="Hand" FocusVisualStyle="{x:Null}"
+                            Background="Transparent" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="SettingBg" CornerRadius="8" Padding="10,9" Background="Transparent">
+                                    <Grid>
+                                        <Border x:Name="SettingIndicator" Width="3" Height="14" CornerRadius="1.5" HorizontalAlignment="Left"
+                                                Background="{DynamicResource ThemeBrush}" Visibility="Collapsed"/>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                                            <base:Icon x:Name="SettingIcon" IconType="Settings" FontSize="14" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="SettingLabel" Text="设置" FontSize="13" Foreground="{DynamicResource SubTextBrush}" VerticalAlignment="Center" Margin="9,0,0,0"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding IsSettingsActive}" Value="True">
+                                        <Setter TargetName="SettingBg" Property="Background" Value="{DynamicResource ThemeSoftBrush}"/>
+                                        <Setter TargetName="SettingIndicator" Property="Visibility" Value="Visible"/>
+                                        <Setter TargetName="SettingIcon" Property="Foreground" Value="{DynamicResource ThemeBrush}"/>
+                                        <Setter TargetName="SettingLabel" Property="Foreground" Value="{DynamicResource ThemeBrush}"/>
+                                        <Setter TargetName="SettingLabel" Property="FontWeight" Value="SemiBold"/>
+                                    </DataTrigger>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                            <Condition Binding="{Binding IsSettingsActive}" Value="False"/>
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter TargetName="SettingBg" Property="Background" Value="{DynamicResource HoverBackgroundBrush}"/>
+                                        <Setter TargetName="SettingIcon" Property="Foreground" Value="{DynamicResource StandardTextBrush}"/>
+                                        <Setter TargetName="SettingLabel" Property="Foreground" Value="{DynamicResource StandardTextBrush}"/>
+                                    </MultiDataTrigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
                     </Button>
                 </StackPanel>
             </Grid>
         </Border>
 
-        <!-- 右侧内容区 -->
-        <Border Grid.Column="1" Background="{DynamicResource WindowContentBackground}" BorderBrush="{DynamicResource WindowContentBorder}" BorderThickness="0,1,0,0" ClipToBounds="True">
+        <!-- 右侧内容区（顶部留出系统窗口按钮高度 32px） -->
+        <Border Grid.Column="1" Background="{DynamicResource WindowContentBackground}" Padding="0,32,0,0" ClipToBounds="True">
             <control:PageContainer IndexUriList="{Binding IndexUriList}" Instance="{Binding PageContainer,Mode=TwoWay}" ServiceProvider="{Binding ServiceProvider}" Uri="{Binding Uri,Mode=TwoWay}" Title="{Binding Title}" IsShowTilteBar="{Binding IsShowTitleBar,Mode=TwoWay}"/>
         </Border>
     </Grid>

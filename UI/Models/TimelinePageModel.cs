@@ -97,5 +97,22 @@ namespace UI.Models
 
         private List<TimelineWebSiteItem> HourlyWebSites_;
         public List<TimelineWebSiteItem> HourlyWebSites { get { return HourlyWebSites_; } set { HourlyWebSites_ = value; OnPropertyChanged(); } }
+
+        private System.Collections.ObjectModel.ObservableCollection<string> RangeModeTabs_;
+        public System.Collections.ObjectModel.ObservableCollection<string> RangeModeTabs { get { return RangeModeTabs_; } set { RangeModeTabs_ = value; OnPropertyChanged(); } }
+
+        private int RangeModeIndex_;
+        public int RangeModeIndex { get { return RangeModeIndex_; } set { RangeModeIndex_ = value; OnPropertyChanged(); OnPropertyChanged(nameof(ShowFullDay)); } }
+
+        public bool ShowFullDay => RangeModeIndex == 1;
+
+        private string DayFocusSummary_;
+        public string DayFocusSummary { get { return DayFocusSummary_; } set { DayFocusSummary_ = value; OnPropertyChanged(); } }
+
+        private bool HasError_;
+        public bool HasError { get { return HasError_; } set { HasError_ = value; OnPropertyChanged(); } }
+
+        private string LoadErrorText_;
+        public string LoadErrorText { get { return LoadErrorText_; } set { LoadErrorText_ = value; OnPropertyChanged(); } }
     }
 }

@@ -18,183 +18,255 @@
         </ContextMenu>
     </Page.ContextMenu>
 
-    <StackPanel Margin="22,18,22,22">
-        <!-- 顶部标题 + 周期切换 + 日期选择 -->
-        <Grid Margin="0,0,0,14">
+    <StackPanel Margin="24,14,24,24">
+        <!-- 顶部单行栏：页面标题 + 现代胶囊分段器 + 快捷日期步进 -->
+        <Grid Margin="0,0,0,16">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="概览" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
-                <Tabbar:Tabbar Margin="16,0,0,0" Width="180" VerticalAlignment="Center" Data="{Binding TabbarData}" SelectedIndex="{Binding TabbarSelectedIndex,Mode=TwoWay}"/>
+                <TextBlock Text="概览" FontSize="22" FontWeight="Bold" VerticalAlignment="Center"/>
+                <Tabbar:Tabbar Margin="18,0,0,0" Width="212" VerticalAlignment="Center" Data="{Binding TabbarData}" SelectedIndex="{Binding TabbarSelectedIndex,Mode=TwoWay}"/>
             </StackPanel>
 
-            <Grid Grid.Column="1" VerticalAlignment="Center">
-                <base:View Condition="0" Value="{Binding TabbarSelectedIndex}">
-                    <select:DateSelect Date="{Binding Date,Mode=TwoWay}"/>
-                </base:View>
-                <base:View Condition="1" Value="{Binding TabbarSelectedIndex}">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Foreground="{DynamicResource SubTextBrush}" Margin="0,0,12,0" FontSize="12" Text="{Binding WeekDateStr}" VerticalAlignment="Center"/>
-                        <select:DateSelect Date="{Binding WeekDate,Mode=TwoWay}"/>
-                    </StackPanel>
-                </base:View>
-                <base:View Condition="2" Value="{Binding TabbarSelectedIndex}">
-                    <select:DateSelect Date="{Binding MonthDate,Mode=TwoWay}" SelectType="Month"/>
-                </base:View>
-                <base:View Condition="3" Value="{Binding TabbarSelectedIndex}">
-                    <select:DateSelect Date="{Binding YearDate,Mode=TwoWay}" SelectType="Year"/>
-                </base:View>
-            </Grid>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Content="‹" Command="{Binding PreviousPeriodCommand}" ToolTip="上一周期" Cursor="Hand" Margin="0,0,6,0" FocusVisualStyle="{x:Null}">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bd" Width="32" Height="32" CornerRadius="8" Background="{DynamicResource StandardBackgroundBrush}"
+                                    BorderBrush="{DynamicResource SettingPanelBorderBrush}" BorderThickness="1">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.FontSize="15" TextElement.Foreground="{DynamicResource SubTextBrush}"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBackgroundBrush}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+                <Grid VerticalAlignment="Center">
+                    <base:View Condition="0" Value="{Binding TabbarSelectedIndex}">
+                        <select:DateSelect Date="{Binding Date,Mode=TwoWay}"/>
+                    </base:View>
+                    <base:View Condition="1" Value="{Binding TabbarSelectedIndex}">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,10,0" FontSize="13" Text="{Binding WeekDateStr}" VerticalAlignment="Center"/>
+                            <select:DateSelect Date="{Binding WeekDate,Mode=TwoWay}"/>
+                        </StackPanel>
+                    </base:View>
+                    <base:View Condition="2" Value="{Binding TabbarSelectedIndex}">
+                        <select:DateSelect Date="{Binding MonthDate,Mode=TwoWay}" SelectType="Month"/>
+                    </base:View>
+                    <base:View Condition="3" Value="{Binding TabbarSelectedIndex}">
+                        <select:DateSelect Date="{Binding YearDate,Mode=TwoWay}" SelectType="Year"/>
+                    </base:View>
+                </Grid>
+                <Button Content="›" Command="{Binding NextPeriodCommand}" ToolTip="下一周期" Cursor="Hand" Margin="6,0,0,0" FocusVisualStyle="{x:Null}">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bd" Width="32" Height="32" CornerRadius="8" Background="{DynamicResource StandardBackgroundBrush}"
+                                    BorderBrush="{DynamicResource SettingPanelBorderBrush}" BorderThickness="1">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.FontSize="15" TextElement.Foreground="{DynamicResource SubTextBrush}"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBackgroundBrush}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+            </StackPanel>
         </Grid>
 
-        <!-- 顶部 Swiss 3 列核心指标卡（高对比度、视觉重心均衡） -->
+        <!-- 读取失败态（可重试） -->
+        <base:View Condition="True" Value="{Binding HasError}">
+            <Border Padding="24" CornerRadius="12" Background="{DynamicResource SettingPanelBgBrush}"
+                    BorderBrush="{DynamicResource SettingPanelBorderBrush}" BorderThickness="1" Margin="0,0,0,16">
+                <StackPanel HorizontalAlignment="Center">
+                    <TextBlock Text="{Binding LoadErrorText}" FontSize="14" Foreground="{DynamicResource SubTextBrush}" HorizontalAlignment="Center"/>
+                    <Button Content="重新加载" Command="{Binding RefreshCommand}" Margin="0,12,0,0" Padding="16,7" Cursor="Hand"
+                            Background="{DynamicResource ThemeBrush}" Foreground="White" BorderThickness="0" FontSize="13"/>
+                </StackPanel>
+            </Border>
+        </base:View>
+
+        <!-- 顶部 3 列等权核心指标卡（严格 3 档字阶 + 等宽数字 + 零装饰胶囊） -->
         <Border Padding="20,16" CornerRadius="12" Background="{DynamicResource SettingPanelBgBrush}"
-                BorderBrush="{DynamicResource SettingPanelBorderBrush}" BorderThickness="1" Margin="0,0,0,14">
+                BorderBrush="{DynamicResource SettingPanelBorderBrush}" BorderThickness="1" Margin="0,0,0,16">
             <Grid>
                 <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.2*"/>
+                    <ColumnDefinition Width="1"/>
                     <ColumnDefinition Width="1.15*"/>
                     <ColumnDefinition Width="1"/>
-                    <ColumnDefinition Width="1.25*"/>
-                    <ColumnDefinition Width="1"/>
-                    <ColumnDefinition Width="1.2*"/>
+                    <ColumnDefinition Width="1.15*"/>
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                    <TextBlock Text="{Binding UsageTotalLabel}" FontSize="12" Foreground="{DynamicResource SubTextBrush}"/>
-                    <TextBlock Text="{Binding UsageTotalTime}" FontSize="26" FontWeight="Bold" Margin="0,4,0,0" Foreground="{DynamicResource StandardTextBrush}"/>
+                    <TextBlock Text="{Binding UsageTotalLabel}" FontSize="13" Foreground="{DynamicResource MutedTextBrush}"/>
+                    <TextBlock Text="{Binding UsageTotalTime}" FontSize="26" FontWeight="Bold" Margin="0,4,0,0"
+                               Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource StandardTextBrush}"/>
                 </StackPanel>
 
                 <Border Grid.Column="1" Background="{DynamicResource SettingPanelSpliteLineBrush}" Margin="0,4"/>
 
                 <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="18,0,16,0">
-                    <TextBlock Text="主力应用" FontSize="12" Foreground="{DynamicResource SubTextBrush}"/>
-                    <TextBlock Text="{Binding FocusInsightText}" FontSize="14" FontWeight="SemiBold" Margin="0,6,0,0"
+                    <TextBlock Text="主力应用" FontSize="13" Foreground="{DynamicResource MutedTextBrush}"/>
+                    <TextBlock Text="{Binding PrimaryAppName}" FontSize="22" FontWeight="Bold" Margin="0,6,0,0"
                                TextTrimming="CharacterEllipsis" Foreground="{DynamicResource StandardTextBrush}"/>
                 </StackPanel>
 
                 <Border Grid.Column="3" Background="{DynamicResource SettingPanelSpliteLineBrush}" Margin="0,4"/>
 
                 <StackPanel Grid.Column="4" VerticalAlignment="Center" Margin="18,0,0,0">
-                    <TextBlock Text="{Binding ActiveAppCountText}" FontSize="12" Foreground="{DynamicResource SubTextBrush}"/>
-                    <TextBlock Text="{Binding PeakSlotText}" FontSize="13" FontWeight="Medium" Margin="0,6,0,0"
-                               TextTrimming="CharacterEllipsis" Foreground="{DynamicResource StandardTextBrush}"/>
+                    <TextBlock Text="活跃概况" FontSize="13" Foreground="{DynamicResource MutedTextBrush}"/>
+                    <TextBlock Text="{Binding ActiveAppCountText}" FontSize="22" FontWeight="Bold" Margin="0,6,0,0"
+                               Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource StandardTextBrush}"/>
                 </StackPanel>
             </Grid>
         </Border>
 
-        <!-- 主体左右双栏（左：应用占比饼图 + 分类速览；右：最常使用排行） -->
-        <Grid>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="5*"/>
-                <ColumnDefinition Width="14"/>
-                <ColumnDefinition Width="7*"/>
-            </Grid.ColumnDefinitions>
-
-            <!-- 左栏：占比饼图 + 分类速览 -->
-            <Border Grid.Column="0" Padding="18" CornerRadius="12" Background="{DynamicResource SettingPanelBgBrush}"
+        <!-- 空数据态 -->
+        <base:View Condition="False" Value="{Binding HasData}">
+            <Border Padding="36" CornerRadius="12" Background="{DynamicResource SettingPanelBgBrush}"
                     BorderBrush="{DynamicResource SettingPanelBorderBrush}" BorderThickness="1">
-                <StackPanel>
-                    <TextBlock Text="应用时长占比" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                    <Charts:Charts Height="220" Margin="0,6,0,6" ChartsType="Pie" Data="{Binding AppUsagePieData}" IsShowPieLabels="False"
-                                   ClipToBounds="True" VerticalAlignment="Center" HorizontalAlignment="Stretch"/>
-                    <Border BorderBrush="{DynamicResource SettingPanelSpliteLineBrush}" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,12,0,0">
-                        <StackPanel>
-                            <TextBlock Text="分类占比" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                            <ItemsControl ItemsSource="{Binding CategorySummaries}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Grid Margin="0,4">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="14"/>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                            </Grid.ColumnDefinitions>
-                                            <Border Width="7" Height="7" CornerRadius="4" Background="{Binding Color}" VerticalAlignment="Center" HorizontalAlignment="Left"/>
-                                            <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12" Foreground="{DynamicResource StandardTextBrush}" TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Grid.Column="2" Text="{Binding SummaryText}" FontSize="12" Foreground="{DynamicResource SubTextBrush}"/>
-                                        </Grid>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-                    </Border>
+                <StackPanel HorizontalAlignment="Center">
+                    <TextBlock Text="当前周期还没有应用使用记录" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource StandardTextBrush}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="切换其他日期查看历史统计，或确认左下角处于「统计中」状态。" FontSize="13" Foreground="{DynamicResource MutedTextBrush}" Margin="0,6,0,0" HorizontalAlignment="Center"/>
                 </StackPanel>
             </Border>
+        </base:View>
 
-            <!-- 右栏：最常使用排行（Top 8，点击直达详情） -->
-            <Border Grid.Column="2" Padding="18" CornerRadius="12" Background="{DynamicResource SettingPanelBgBrush}"
-                    BorderBrush="{DynamicResource SettingPanelBorderBrush}" BorderThickness="1">
-                <StackPanel>
-                    <Grid Margin="0,0,0,10">
-                        <TextBlock Text="最常使用" FontSize="14" FontWeight="SemiBold"/>
-                        <Button Content="查看全部 ›" HorizontalAlignment="Right" Cursor="Hand"
-                                Command="{Binding GotoAllAppsCommand}"
-                                Background="Transparent" BorderThickness="0" Padding="4,0"
-                                Foreground="{DynamicResource ThemeBrush}" FontSize="12" FocusVisualStyle="{x:Null}"/>
-                    </Grid>
+        <!-- 主体左右双栏（左：应用占比环形图 + 分类清单；右：最常使用排行） -->
+        <base:View Condition="True" Value="{Binding HasData}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="5*"/>
+                    <ColumnDefinition Width="16"/>
+                    <ColumnDefinition Width="7*"/>
+                </Grid.ColumnDefinitions>
 
-                    <ItemsControl ItemsSource="{Binding TopRankedApps}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Command="{Binding DataContext.OpenAppModelCommand, RelativeSource={RelativeSource AncestorType=Page}}"
-                                        CommandParameter="{Binding App}" Cursor="Hand" FocusVisualStyle="{x:Null}"
-                                        HorizontalContentAlignment="Stretch" Margin="0,2">
-                                    <Button.Template>
-                                        <ControlTemplate TargetType="Button">
-                                            <Border x:Name="RowBg" Background="Transparent" CornerRadius="8" Padding="8,7">
-                                                <ContentPresenter/>
-                                            </Border>
-                                            <ControlTemplate.Triggers>
-                                                <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="RowBg" Property="Background" Value="#F8FAFC"/>
-                                                </Trigger>
-                                            </ControlTemplate.Triggers>
-                                        </ControlTemplate>
-                                    </Button.Template>
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="36"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
-                                        <Border Grid.Column="0" Width="28" Height="28" CornerRadius="7" Background="#F4F6FA" HorizontalAlignment="Left" VerticalAlignment="Center">
-                                            <base:Img URL="{Binding IconFile}" Width="18" Height="18" VerticalAlignment="Center" HorizontalAlignment="Center"/>
-                                        </Border>
-                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                            <Grid Margin="0,0,0,5">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="13" FontWeight="Medium" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="{DynamicResource StandardTextBrush}"/>
-                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="10,0,0,0" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding DurationText}" FontSize="12" Foreground="{DynamicResource DefaultTextBrush}"/>
-                                                    <TextBlock Text=" · " FontSize="12" Foreground="{DynamicResource SubTextBrush}"/>
-                                                    <TextBlock Text="{Binding PercentText}" FontSize="12" Foreground="{DynamicResource SubTextBrush}" Width="40" TextAlignment="Right"/>
-                                                </StackPanel>
-                                            </Grid>
-                                            <ProgressBar Value="{Binding ProgressRatio}" Minimum="0" Maximum="1" Height="4"
-                                                         Foreground="{Binding BarColor}" Background="#EEF2F6" BorderThickness="0">
-                                                <ProgressBar.Template>
-                                                    <ControlTemplate TargetType="ProgressBar">
-                                                        <Border Background="{TemplateBinding Background}" CornerRadius="2" ClipToBounds="True">
-                                                            <Grid x:Name="PART_Track">
-                                                                <Border x:Name="PART_Indicator" HorizontalAlignment="Left" Background="{TemplateBinding Foreground}" CornerRadius="2"/>
-                                                            </Grid>
+                <!-- 左栏：占比环形图 + 分类清单 -->
+                <Border Grid.Column="0" Padding="18" CornerRadius="12" Background="{DynamicResource SettingPanelBgBrush}"
+                        BorderBrush="{DynamicResource SettingPanelBorderBrush}" BorderThickness="1">
+                    <StackPanel>
+                        <TextBlock Text="应用时长占比" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                        <Charts:Charts Height="215" Margin="0,4,0,4" ChartsType="Pie" Data="{Binding AppUsagePieData}" IsShowPieLabels="False"
+                                       ClipToBounds="True" VerticalAlignment="Center" HorizontalAlignment="Stretch"/>
+                        <Border BorderBrush="{DynamicResource SettingPanelSpliteLineBrush}" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,12,0,0">
+                            <StackPanel>
+                                <TextBlock Text="分类占比" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                <ItemsControl ItemsSource="{Binding CategorySummaries}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Command="{Binding DataContext.OpenCategoryCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                                    CommandParameter="{Binding CategoryID}" Cursor="Hand" FocusVisualStyle="{x:Null}"
+                                                    HorizontalContentAlignment="Stretch" Margin="0,1">
+                                                <Button.Template>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <Border x:Name="CatBg" Background="Transparent" CornerRadius="6" Padding="4,4">
+                                                            <ContentPresenter/>
                                                         </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="CatBg" Property="Background" Value="{DynamicResource HoverBackgroundBrush}"/>
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
                                                     </ControlTemplate>
-                                                </ProgressBar.Template>
-                                            </ProgressBar>
-                                        </StackPanel>
-                                    </Grid>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-            </Border>
-        </Grid>
+                                                </Button.Template>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="14"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Width="7" Height="7" CornerRadius="4" Background="{Binding Color}" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="13" Foreground="{DynamicResource StandardTextBrush}" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Grid.Column="2" Text="{Binding SummaryText}" FontSize="13" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource SubTextBrush}"/>
+                                                </Grid>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- 右栏：最常使用排行（Top 8，进度条与百分比统一按总时长为分母） -->
+                <Border Grid.Column="2" Padding="18" CornerRadius="12" Background="{DynamicResource SettingPanelBgBrush}"
+                        BorderBrush="{DynamicResource SettingPanelBorderBrush}" BorderThickness="1">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,10">
+                            <TextBlock Text="最常使用" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <Button Content="查看全部 ›" HorizontalAlignment="Right" Cursor="Hand"
+                                    Command="{Binding GotoAllAppsCommand}"
+                                    Background="Transparent" BorderThickness="0" Padding="4,0"
+                                    Foreground="{DynamicResource ThemeBrush}" FontSize="13"/>
+                        </Grid>
+
+                        <ItemsControl ItemsSource="{Binding TopRankedApps}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Command="{Binding DataContext.OpenAppModelCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                            CommandParameter="{Binding App}" Cursor="Hand"
+                                            HorizontalContentAlignment="Stretch" Margin="0,2">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border x:Name="RowBg" Background="Transparent" CornerRadius="8" Padding="8,7">
+                                                    <ContentPresenter/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="RowBg" Property="Background" Value="{DynamicResource HoverBackgroundBrush}"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="34"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <base:Img Grid.Column="0" URL="{Binding IconFile}" Width="20" Height="20" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                <Grid Margin="0,0,0,6">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="14" FontWeight="Medium" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="{DynamicResource StandardTextBrush}"/>
+                                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="10,0,0,0" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding DurationText}" FontSize="13" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource DefaultTextBrush}"/>
+                                                        <TextBlock Text=" · " FontSize="13" Foreground="{DynamicResource MutedTextBrush}"/>
+                                                        <TextBlock Text="{Binding PercentText}" FontSize="13" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource MutedTextBrush}" Width="46" TextAlignment="Right"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                                <ProgressBar Value="{Binding ProgressRatio}" Minimum="0" Maximum="1" Height="4"
+                                                             Foreground="{Binding BarColor}" Background="{DynamicResource TrackBgBrush}" BorderThickness="0">
+                                                    <ProgressBar.Template>
+                                                        <ControlTemplate TargetType="ProgressBar">
+                                                            <Border Background="{TemplateBinding Background}" CornerRadius="2" ClipToBounds="True">
+                                                                <Grid x:Name="PART_Track">
+                                                                    <Border x:Name="PART_Indicator" HorizontalAlignment="Left" Background="{TemplateBinding Foreground}" CornerRadius="2"/>
+                                                                </Grid>
+                                                            </Border>
+                                                        </ControlTemplate>
+                                                    </ProgressBar.Template>
+                                                </ProgressBar>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </base:View>
     </StackPanel>
 </Page>

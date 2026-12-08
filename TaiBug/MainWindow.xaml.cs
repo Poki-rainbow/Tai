@@ -38,12 +38,7 @@ namespace TaiBug
         }
         private void IssuesHyperlinkClick(object sender, RoutedEventArgs e)
         {
-            Process.Start(new ProcessStartInfo("https://github.com/Planshit/Tai/issues/new"));
-        }
-        private void EmailHyperlinkClick(object sender, RoutedEventArgs e)
-        {
-            Clipboard.SetText("heis@thelittlepandaisbehind.com");
-            MessageBox.Show("邮箱已复制");
+            Process.Start(new ProcessStartInfo("https://github.com/Poki-rainbow/Tai/issues/new") { UseShellExecute = true });
         }
         private void Restart(object sender, RoutedEventArgs e)
         {
@@ -56,7 +51,7 @@ namespace TaiBug
             else
             {
                 MessageBox.Show("Tai.exe 似乎已被删除", "重启失败提示", MessageBoxButton.OK, MessageBoxImage.Error);
-                Process.Start(new ProcessStartInfo("https://github.com/Planshit/Tai"));
+                Process.Start(new ProcessStartInfo("https://github.com/Poki-rainbow/Tai/releases") { UseShellExecute = true });
             }
             Close();
         }

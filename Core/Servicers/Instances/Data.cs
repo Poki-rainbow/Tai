@@ -399,24 +399,31 @@ namespace Core.Servicers.Instances
 
         public void Clear(int appID, DateTime month)
         {
+            DateTime rangeStart = new DateTime(month.Year, month.Month, 1, 0, 0, 0);
+            DateTime rangeEndExclusive = rangeStart.AddMonths(1);
 
             try
             {
                 using (var db = _database.GetWriterContext())
+                using (var tx = db.Database.BeginTransaction())
                 {
-
-                    db.DailyLog.RemoveRange(
-                    db.DailyLog.Where(m =>
-                    m.AppModelID == appID
-                    && m.Date.Year == month.Year
-                    && m.Date.Month == month.Month));
-
-                    db.HoursLog.RemoveRange(
-                        db.HoursLog.Where(m => m.AppModelID == appID
-                        && m.DataTime.Year == month.Year
-                        && m.DataTime.Month == month.Month));
-
-                    db.SaveChanges();
+                    try
+                    {
+                        db.Database.ExecuteSqlCommand(
+                            "DELETE FROM DailyLogModels WHERE AppModelID = @p0 AND Date >= @p1 AND Date < @p2",
+                            appID, rangeStart, rangeEndExclusive);
+                        db.Database.ExecuteSqlCommand(
+                            "DELETE FROM HoursLogModels WHERE AppModelID = @p0 AND DataTime >= @p1 AND DataTime < @p2",
+                            appID, rangeStart, rangeEndExclusive);
+                        TrimOrDeleteSessionsInRange(db, rangeStart, rangeEndExclusive, appID);
+                        RecalculateAppTotalTime(db, appID);
+                        tx.Commit();
+                    }
+                    catch
+                    {
+                        tx.Rollback();
+                        throw;
+                    }
                 }
             }
             finally
@@ -726,25 +733,26 @@ namespace Core.Servicers.Instances
 
         public void GetClearRangeSummary(DateTime start, DateTime end, out int dailyCount, out int hoursCount, out int sessionCount)
         {
-            end = new DateTime(end.Year, end.Month, DateTime.DaysInMonth(end.Year, end.Month));
-            string startStr = start.Date.ToString("yyyy-MM-01 00:00:00");
-            string endStr = end.Date.ToString("yyyy-MM-dd 23:59:59");
+            DateTime rangeStart = new DateTime(start.Year, start.Month, 1, 0, 0, 0);
+            DateTime rangeEndExclusive = new DateTime(end.Year, end.Month, 1, 0, 0, 0).AddMonths(1);
             using (var db = _database.GetReaderContext())
             {
                 dailyCount = db.Database.SqlQuery<int>(
-                    $"select count(*) from DailyLogModels where Date>='{startStr}' and Date<='{endStr}'").FirstOrDefault();
+                    "SELECT COUNT(*) FROM DailyLogModels WHERE Date >= @p0 AND Date < @p1",
+                    rangeStart, rangeEndExclusive).FirstOrDefault();
                 hoursCount = db.Database.SqlQuery<int>(
-                    $"select count(*) from HoursLogModels where DataTime>='{startStr}' and DataTime<='{endStr}'").FirstOrDefault();
+                    "SELECT COUNT(*) FROM HoursLogModels WHERE DataTime >= @p0 AND DataTime < @p1",
+                    rangeStart, rangeEndExclusive).FirstOrDefault();
                 sessionCount = db.Database.SqlQuery<int>(
-                    $"select count(*) from AppSessionModels where StartTime>='{startStr}' and StartTime<='{endStr}'").FirstOrDefault();
+                    "SELECT COUNT(*) FROM AppSessionModels WHERE EndTime > @p0 AND StartTime < @p1",
+                    rangeStart, rangeEndExclusive).FirstOrDefault();
             }
         }
 
         public void ClearRangeAll(DateTime start, DateTime end)
         {
-            end = new DateTime(end.Year, end.Month, DateTime.DaysInMonth(end.Year, end.Month));
-            string startStr = start.Date.ToString("yyyy-MM-01 00:00:00");
-            string endStr = end.Date.ToString("yyyy-MM-dd 23:59:59");
+            DateTime rangeStart = new DateTime(start.Year, start.Month, 1, 0, 0, 0);
+            DateTime rangeEndExclusive = new DateTime(end.Year, end.Month, 1, 0, 0, 0).AddMonths(1);
 
             try
             {
@@ -753,9 +761,27 @@ namespace Core.Servicers.Instances
                 {
                     try
                     {
-                        db.Database.ExecuteSqlCommand($"delete from DailyLogModels where Date>='{startStr}' and Date<='{endStr}'");
-                        db.Database.ExecuteSqlCommand($"delete from HoursLogModels where DataTime>='{startStr}' and DataTime<='{endStr}'");
-                        db.Database.ExecuteSqlCommand($"delete from AppSessionModels where StartTime>='{startStr}' and StartTime<='{endStr}'");
+                        var affectedAppIds = db.Database.SqlQuery<int>(
+                            @"SELECT DISTINCT AppModelID FROM DailyLogModels WHERE Date >= @p0 AND Date < @p1
+                              UNION
+                              SELECT DISTINCT AppModelID FROM HoursLogModels WHERE DataTime >= @p0 AND DataTime < @p1
+                              UNION
+                              SELECT DISTINCT AppModelID FROM AppSessionModels WHERE EndTime > @p0 AND StartTime < @p1",
+                            rangeStart, rangeEndExclusive).ToList();
+
+                        db.Database.ExecuteSqlCommand(
+                            "DELETE FROM DailyLogModels WHERE Date >= @p0 AND Date < @p1",
+                            rangeStart, rangeEndExclusive);
+                        db.Database.ExecuteSqlCommand(
+                            "DELETE FROM HoursLogModels WHERE DataTime >= @p0 AND DataTime < @p1",
+                            rangeStart, rangeEndExclusive);
+                        TrimOrDeleteSessionsInRange(db, rangeStart, rangeEndExclusive, null);
+
+                        foreach (int appId in affectedAppIds)
+                        {
+                            RecalculateAppTotalTime(db, appId);
+                        }
+
                         tx.Commit();
                     }
                     catch
@@ -773,22 +799,102 @@ namespace Core.Servicers.Instances
 
         public void ClearRange(DateTime start, DateTime end)
         {
-            end = new DateTime(end.Year, end.Month, DateTime.DaysInMonth(end.Year, end.Month));
+            ClearRangeAll(start, end);
+        }
 
-            try
+        private static void TrimOrDeleteSessionsInRange(TaiDbContext db, DateTime rangeStart, DateTime rangeEndExclusive, int? appId)
+        {
+            List<AppSessionStorageRow> overlapping;
+            if (appId.HasValue)
             {
-                using (var db = _database.GetWriterContext())
-                {
-                    db.Database.ExecuteSqlCommand("delete from DailyLogModels  where Date>='" + start.Date.ToString("yyyy-MM-01 00:00:00") + "' and Date<= '" + end.Date.ToString("yyyy-MM-dd 23:59:59") + "'");
+                overlapping = db.Database.SqlQuery<AppSessionStorageRow>(
+                    "SELECT ID, AppModelID, StartTime, EndTime, Duration FROM AppSessionModels WHERE AppModelID = @p0 AND EndTime > @p1 AND StartTime < @p2",
+                    appId.Value, rangeStart, rangeEndExclusive).ToList();
+            }
+            else
+            {
+                overlapping = db.Database.SqlQuery<AppSessionStorageRow>(
+                    "SELECT ID, AppModelID, StartTime, EndTime, Duration FROM AppSessionModels WHERE EndTime > @p0 AND StartTime < @p1",
+                    rangeStart, rangeEndExclusive).ToList();
+            }
 
-                    db.Database.ExecuteSqlCommand("delete from HoursLogModels  where DataTime>='" + start.Date.ToString("yyyy-MM-01 00:00:00") + "' and DataTime<= '" + end.Date.ToString("yyyy-MM-dd 23:59:59") + "'");
-                    db.Database.ExecuteSqlCommand("delete from AppSessionModels where StartTime>='" + start.Date.ToString("yyyy-MM-01 00:00:00") + "' and StartTime<= '" + end.Date.ToString("yyyy-MM-dd 23:59:59") + "'");
+            foreach (var s in overlapping)
+            {
+                bool startsBefore = s.StartTime < rangeStart;
+                bool endsAfter = s.EndTime > rangeEndExclusive;
+                double totalSpan = (s.EndTime - s.StartTime).TotalSeconds;
+
+                if (!startsBefore && !endsAfter)
+                {
+                    db.Database.ExecuteSqlCommand("DELETE FROM AppSessionModels WHERE ID = @p0", s.ID);
+                    continue;
+                }
+
+                if (startsBefore && !endsAfter)
+                {
+                    int keptDuration = totalSpan > 0
+                        ? (int)Math.Round(s.Duration * (rangeStart - s.StartTime).TotalSeconds / totalSpan)
+                        : 0;
+                    if (keptDuration > 0)
+                    {
+                        db.Database.ExecuteSqlCommand(
+                            "UPDATE AppSessionModels SET EndTime = @p0, Duration = @p1 WHERE ID = @p2",
+                            rangeStart, keptDuration, s.ID);
+                    }
+                    else
+                    {
+                        db.Database.ExecuteSqlCommand("DELETE FROM AppSessionModels WHERE ID = @p0", s.ID);
+                    }
+                }
+                else if (!startsBefore && endsAfter)
+                {
+                    int keptDuration = totalSpan > 0
+                        ? (int)Math.Round(s.Duration * (s.EndTime - rangeEndExclusive).TotalSeconds / totalSpan)
+                        : 0;
+                    if (keptDuration > 0)
+                    {
+                        db.Database.ExecuteSqlCommand(
+                            "UPDATE AppSessionModels SET StartTime = @p0, Duration = @p1 WHERE ID = @p2",
+                            rangeEndExclusive, keptDuration, s.ID);
+                    }
+                    else
+                    {
+                        db.Database.ExecuteSqlCommand("DELETE FROM AppSessionModels WHERE ID = @p0", s.ID);
+                    }
+                }
+                else
+                {
+                    int beforeDuration = totalSpan > 0
+                        ? (int)Math.Round(s.Duration * (rangeStart - s.StartTime).TotalSeconds / totalSpan)
+                        : 0;
+                    int afterDuration = totalSpan > 0
+                        ? (int)Math.Round(s.Duration * (s.EndTime - rangeEndExclusive).TotalSeconds / totalSpan)
+                        : 0;
+                    if (beforeDuration > 0)
+                    {
+                        db.Database.ExecuteSqlCommand(
+                            "UPDATE AppSessionModels SET EndTime = @p0, Duration = @p1 WHERE ID = @p2",
+                            rangeStart, beforeDuration, s.ID);
+                    }
+                    else
+                    {
+                        db.Database.ExecuteSqlCommand("DELETE FROM AppSessionModels WHERE ID = @p0", s.ID);
+                    }
+                    if (afterDuration > 0)
+                    {
+                        db.Database.ExecuteSqlCommand(
+                            "INSERT INTO AppSessionModels (AppModelID, StartTime, EndTime, Duration) VALUES (@p0, @p1, @p2, @p3)",
+                            s.AppModelID, rangeEndExclusive, s.EndTime, afterDuration);
+                    }
                 }
             }
-            finally
-            {
-                _database.CloseWriter();
-            }
+        }
+
+        private static void RecalculateAppTotalTime(TaiDbContext db, int appId)
+        {
+            db.Database.ExecuteSqlCommand(
+                "UPDATE AppModels SET TotalTime = COALESCE((SELECT SUM(Time) FROM DailyLogModels WHERE AppModelID = @p0), 0) WHERE ID = @p0",
+                appId);
         }
 
         public void ExportToExcel(string dir, DateTime start, DateTime end)
@@ -947,11 +1053,21 @@ namespace Core.Servicers.Instances
             try
             {
                 using (var db = _database.GetWriterContext())
+                using (var tx = db.Database.BeginTransaction())
                 {
-                    db.Database.ExecuteSqlCommand("delete from DailyLogModels  where AppModelID = " + appID_);
-                    db.Database.ExecuteSqlCommand("delete from HoursLogModels  where AppModelID = " + appID_);
-                    db.Database.ExecuteSqlCommand("delete from AppSessionModels where AppModelID = " + appID_);
-                    db.Database.ExecuteSqlCommand("update AppModels set TotalTime = 0  where ID = " + appID_);
+                    try
+                    {
+                        db.Database.ExecuteSqlCommand("DELETE FROM DailyLogModels WHERE AppModelID = @p0", appID_);
+                        db.Database.ExecuteSqlCommand("DELETE FROM HoursLogModels WHERE AppModelID = @p0", appID_);
+                        db.Database.ExecuteSqlCommand("DELETE FROM AppSessionModels WHERE AppModelID = @p0", appID_);
+                        db.Database.ExecuteSqlCommand("UPDATE AppModels SET TotalTime = 0 WHERE ID = @p0", appID_);
+                        tx.Commit();
+                    }
+                    catch
+                    {
+                        tx.Rollback();
+                        throw;
+                    }
                 }
             }
             finally

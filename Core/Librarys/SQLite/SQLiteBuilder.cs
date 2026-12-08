@@ -104,6 +104,10 @@ namespace Core.Librarys.SQLite
             if (IsHandleDb())
             {
                 bool res = HandleTable();
+                if (res)
+                {
+                    MarkDbVersionHandled();
+                }
 
                 IsSelfChecking = false;
 
@@ -221,19 +225,14 @@ namespace Core.Librarys.SQLite
                             //  临时表名
                             string tempName = $"{tableName}_temp_{DateTime.Now.ToString("yyyyMMddHHmmss")}";
 
-                            //  创建一个新表
-                            ExecuteNonQuery(GetCreateTableSQL(model, tempName));
-
-                            ////  转移数据
-                            ExecuteNonQuery($"INSERT INTO {tempName}({field}) SELECT {field} FROM {tableName}");
-
-
-                            //  删除旧表
-                            ExecuteNonQuery($"drop table {tableName}");
-
-
-                            //  重新命名临时表
-                            ExecuteNonQuery($"alter table {tempName} rename to {tableName}");
+                            //  在同一连接与事务内原子重建表，避免中途失败丢失原表
+                            ExecuteInTransaction(new[]
+                            {
+                                GetCreateTableSQL(model, tempName),
+                                $"INSERT INTO {tempName}({field}) SELECT {field} FROM {tableName}",
+                                $"drop table {tableName}",
+                                $"alter table {tempName} rename to {tableName}"
+                            });
                         }
                     }
 
@@ -283,19 +282,35 @@ namespace Core.Librarys.SQLite
             if (f)
             {
                 //存在版本文件对比是否需要更新
-                string dbVersion = File.ReadAllText(versionFile);
+                string dbVersion = File.ReadAllText(versionFile).Trim();
                 if (dbVersion != coreVersion)
                 {
-                    //版本不一致需要更新
-                    File.WriteAllText(versionFile, coreVersion);
+                    //版本不一致需要更新（迁移成功后再写入新版本号）
                     return true;
                 }
                 //不需要更新
                 return false;
             }
 
-            File.WriteAllText(versionFile, coreVersion);
             return true;
+        }
+
+        private void MarkDbVersionHandled()
+        {
+            try
+            {
+                string dir = Path.GetDirectoryName(versionFile);
+                if (!Directory.Exists(dir))
+                {
+                    Directory.CreateDirectory(dir);
+                }
+                string coreVersion = Assembly.GetExecutingAssembly().GetName().Version.ToString();
+                File.WriteAllText(versionFile, coreVersion);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error("MarkDbVersionHandled failed: " + ex.Message);
+            }
         }
 
         #endregion
@@ -506,6 +521,33 @@ namespace Core.Librarys.SQLite
                     return cmd.ExecuteNonQuery();
                 }
 
+            }
+        }
+
+        private void ExecuteInTransaction(IEnumerable<string> sqlStatements)
+        {
+            using (var con = new SQLiteConnection(connstr))
+            {
+                con.Open();
+                using (var tx = con.BeginTransaction())
+                {
+                    try
+                    {
+                        foreach (string sql in sqlStatements)
+                        {
+                            using (var cmd = new SQLiteCommand(sql, con, tx))
+                            {
+                                cmd.ExecuteNonQuery();
+                            }
+                        }
+                        tx.Commit();
+                    }
+                    catch
+                    {
+                        tx.Rollback();
+                        throw;
+                    }
+                }
             }
         }
 

@@ -182,11 +182,13 @@ namespace UI.ViewModels
                 if (config.Behavior.ProcessWhiteList.Contains(App.Name))
                 {
                     config.Behavior.ProcessWhiteList.Remove(App.Name);
+                    appConfig.Save();
                     main.Toast($"已从白名单移除此应用 {App.Description}", Controls.Window.ToastType.Success);
                 }
                 else
                 {
                     config.Behavior.ProcessWhiteList.Add(App.Name);
+                    appConfig.Save();
                     main.Toast($"已添加至白名单 {App.Description}", Controls.Window.ToastType.Success);
                 }
             };

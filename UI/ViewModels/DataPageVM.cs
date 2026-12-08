@@ -22,6 +22,8 @@ namespace UI.ViewModels
     public class DataPageVM : DataPageModel
     {
         public Command ToDetailCommand { get; set; }
+        public Command PreviousPeriodCommand { get; set; }
+        public Command NextPeriodCommand { get; set; }
         private readonly IData data;
         private readonly MainViewModel main;
         private readonly IAppContextMenuServicer appContextMenuServicer;
@@ -39,8 +41,35 @@ namespace UI.ViewModels
             _webSiteContextMenu = webSiteContextMenu;
 
             ToDetailCommand = new Command(new Action<object>(OnTodetailCommand));
+            PreviousPeriodCommand = new Command(_ => ShiftPeriod(-1));
+            NextPeriodCommand = new Command(_ => ShiftPeriod(1));
 
             Init();
+        }
+
+        private void ShiftPeriod(int delta)
+        {
+            DateTime today = DateTime.Now.Date;
+            if (TabbarSelectedIndex == 0)
+            {
+                DateTime target = DayDate.Date.AddDays(delta);
+                if (delta < 0 || target <= today) DayDate = target;
+            }
+            else if (TabbarSelectedIndex == 1)
+            {
+                DateTime target = WeekDate.Date.AddDays(delta * 7);
+                if (delta < 0 || SharedDateSelection.WeekRange(target)[0] <= today) WeekDate = target;
+            }
+            else if (TabbarSelectedIndex == 2)
+            {
+                DateTime target = MonthDate.Date.AddMonths(delta);
+                if (delta < 0 || new DateTime(target.Year, target.Month, 1) <= new DateTime(today.Year, today.Month, 1)) MonthDate = target;
+            }
+            else if (TabbarSelectedIndex == 3)
+            {
+                DateTime target = YearDate.Date.AddYears(delta);
+                if (delta < 0 || target.Year <= today.Year) YearDate = target;
+            }
         }
 
         public override void Dispose()

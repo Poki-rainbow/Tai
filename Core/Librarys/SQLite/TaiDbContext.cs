@@ -45,14 +45,24 @@ namespace Core.Librarys.SQLite
         public DbSet<WebUrlModel> WebUrls { get; set; }
 
         private static string _dbFilePath = Path.Combine(FileHelper.GetRootDirectory(), "Data", "data.db");
+        private static readonly object _pragmaLocker = new object();
+        private static bool _walInitialized;
         public TaiDbContext()
        : base(new SQLiteConnection()
        {
            ConnectionString = $"Data Source={_dbFilePath}",
-           BusyTimeout = 60
+           BusyTimeout = 5000
        }, true)
         {
             DbConfiguration.SetConfiguration(new SQLiteConfiguration());
+        }
+
+        public static void ResetWalState()
+        {
+            lock (_pragmaLocker)
+            {
+                _walInitialized = false;
+            }
         }
 
         protected override void OnModelCreating(DbModelBuilder modelBuilder)
@@ -64,6 +74,26 @@ namespace Core.Librarys.SQLite
         public void SelfCheck()
         {
             Database.ExecuteSqlCommand("select count(*) from sqlite_master where type='table' and name='tai'");
+            EnsureWalMode();
+        }
+
+        public void EnsureWalMode()
+        {
+            if (_walInitialized) return;
+            lock (_pragmaLocker)
+            {
+                if (_walInitialized) return;
+                try
+                {
+                    Database.ExecuteSqlCommand("PRAGMA journal_mode=WAL;");
+                    Database.ExecuteSqlCommand("PRAGMA synchronous=NORMAL;");
+                    _walInitialized = true;
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error("EnsureWalMode failed: " + ex.Message);
+                }
+            }
         }
     }
 }
