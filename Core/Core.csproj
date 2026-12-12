@@ -191,6 +191,7 @@
     <Compile Include="Models\DailyLogModel.cs" />
     <Compile Include="Models\WebPage\NotifyWeb.cs" />
     <Compile Include="Models\WebPage\Site.cs" />
+    <Compile Include="..\ProductVersion.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="Servicers\Instances\AppConfig.cs" />
     <Compile Include="Servicers\Instances\AppData.cs" />

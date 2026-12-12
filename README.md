@@ -37,7 +37,7 @@
 
 **绿色版**
 
-1. 前往 [Releases](https://github.com/Poki-rainbow/Tai/releases) 下载最新版本的压缩包（例如 `Tai-v1.5.0.6-poki.3-Windows.zip`），可配合 `SHA256SUMS.txt` 校验文件完整性。
+1. 前往 [Releases](https://github.com/Poki-rainbow/Tai/releases) 下载最新版本的压缩包（例如 `Tai-v2.0.0-Windows.zip`），可配合 `SHA256SUMS.txt` 校验文件完整性。
 2. 将整个 `Tai` 文件夹解压到可写目录（建议不要放在桌面或系统盘受限目录），不要直接在压缩包内运行。
 3. 运行 `Tai.exe`（默认普通用户权限运行；如需统计部分管理员权限软件，可按需以管理员身份运行）。启动后会在系统托盘显示 👻 图标，双击打开主界面，右键可打开主界面或彻底退出；程序已运行时再次启动会自动唤起已有主窗口。
 

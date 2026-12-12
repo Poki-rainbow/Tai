@@ -2,12 +2,14 @@
 AppId=Tai.Poki.Windows
 AppName=Tai
 AppVersion={#Version}
+VersionInfoVersion={#Version}.0
+VersionInfoProductTextVersion={#Version}
 DefaultDirName={localappdata}\Programs\Tai
 DisableDirPage=no
 PrivilegesRequired=lowest
 WizardStyle=modern
 OutputDir=..\dist
-OutputBaseFilename=Tai-{#Version}-Setup
+OutputBaseFilename=Tai-v{#Version}-Setup
 SetupIconFile=..\UI\Resources\Icons\tai.ico
 UninstallDisplayIcon={app}\Tai.exe
 AppMutex=Tai.exe

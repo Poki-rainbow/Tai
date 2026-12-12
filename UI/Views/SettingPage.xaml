@@ -127,7 +127,7 @@
                             <StackPanel Margin="12,0,0,0">
                                 <TextBlock Text="Tai（Poki-rainbow 二次开发版）" FontSize="14" FontWeight="SemiBold"/>
                                 <TextBlock FontSize="13" Foreground="{DynamicResource SubTextBrush}" Margin="0,2,0,0">
-                                    <Run Text="程序集版本 "/><Run Text="{Binding Version}"/>
+                                    <Run Text="软件版本 "/><Run Text="{Binding Version}"/>
                                 </TextBlock>
                             </StackPanel>
                         </StackPanel>

@@ -251,7 +251,7 @@ namespace Core.Servicers.Instances
                 {
                     Format = "Tai-Poki-Migration",
                     SchemaVersion = 1,
-                    AppVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "1.5.0.6",
+                    AppVersion = TaiRelease.Version,
                     ExportedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")
                 };
 
