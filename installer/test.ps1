@@ -1,9 +1,14 @@
 $ErrorActionPreference = 'Stop'
-$target = Join-Path $env:RUNNER_TEMP 'Tai 升级测试'
+$target = Join-Path $env:LOCALAPPDATA 'Programs\Tai 升级测试'
 $setup = (Get-Item dist/*-Setup.exe).FullName
 function Invoke-Setup($file, $arguments) {
-    $proc = Start-Process $file -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART $arguments" -Wait -PassThru -WindowStyle Hidden
-    if ($proc.ExitCode) { throw "Exit $($proc.ExitCode) from $file" }
+    $log = Join-Path $env:RUNNER_TEMP 'setup.log'
+    Write-Host "Testing $file $arguments"
+    $proc = Start-Process $file -ArgumentList "/LOG=`"$log`" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART $arguments" -Wait -PassThru -WindowStyle Hidden
+    if ($proc.ExitCode) {
+        Get-Content $log -Tail 30
+        throw "Exit $($proc.ExitCode) from $file"
+    }
 }
 $dirArg = '/DIR="' + $target + '"'
 Invoke-Setup $setup $dirArg

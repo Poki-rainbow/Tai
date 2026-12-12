@@ -36,7 +36,7 @@ function InitializeSetup(): Boolean;
 var
   Release: Cardinal;
 begin
-  Result := RegQueryDWordValue(HKLM32, 'SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full', 'Release', Release)
+  Result := RegQueryDWordValue(HKLM, 'SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full', 'Release', Release)
     and (Release >= 528040);
   if not Result then
     MsgBox('请先安装 .NET Framework 4.8 或更高版本。', mbError, MB_OK);
@@ -58,7 +58,7 @@ begin
         B := Dest + '\' + R.Name;
         if (R.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then begin
           if not CopyTree(A, B) then exit;
-        end else if not FileCopy(A, B, True) then exit;
+        end else if not CopyFile(A, B, True) then exit;
       end;
     until not FindNext(R);
     Result := True;
