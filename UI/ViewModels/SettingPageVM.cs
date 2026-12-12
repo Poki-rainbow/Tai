@@ -101,7 +101,7 @@ namespace UI.ViewModels
 
             PropertyChanged += SettingPageVM_PropertyChanged;
 
-            Version = Assembly.GetExecutingAssembly().GetName().Version.ToString();
+            Version = TaiRelease.Version;
 
             DelDataStartMonthDate = DateTime.Now;
             DelDataEndMonthDate = DateTime.Now;
