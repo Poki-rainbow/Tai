@@ -5,5 +5,5 @@ using System.Reflection;
 
 internal static class TaiRelease
 {
-    internal const string Version = "2.0.0";
+    internal const string Version = "2.0.1";
 }

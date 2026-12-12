@@ -12,7 +12,7 @@ OutputDir=..\dist
 OutputBaseFilename=Tai-v{#Version}-Setup
 SetupIconFile=..\UI\Resources\Icons\tai.ico
 UninstallDisplayIcon={app}\Tai.exe
-AppMutex=Tai.exe
+AppendDefaultDirName=no
 CloseApplications=no
 Compression=lzma2
 SolidCompression=yes
@@ -24,6 +24,7 @@ Name: "zh"; MessagesFile: "..\stage\ChineseSimplified.isl"
 Name: desktopicon; Description: "创建桌面快捷方式"; Flags: unchecked
 
 [Files]
+Source: "..\stage\TaiPortable.exe"; Flags: dontcopy
 Source: "..\stage\Tai\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 
 [Icons]
@@ -34,6 +35,14 @@ Name: "{userdesktop}\Tai"; Filename: "{app}\Tai.exe"; WorkingDir: "{app}"; Tasks
 Filename: "{app}\Tai.exe"; WorkingDir: "{app}"; Description: "启动 Tai"; Flags: postinstall nowait skipifsilent
 
 [Code]
+#include "Portable.iss"
+
+function InitializeUninstall(): Boolean;
+begin
+  Result := not CheckForMutexes('Tai.exe');
+  if not Result then SuppressibleMsgBox('请先从系统托盘彻底退出 Tai。', mbError, MB_OK, IDOK);
+end;
+
 function InitializeSetup(): Boolean;
 var
   Release: Cardinal;
@@ -77,6 +86,16 @@ begin
   if CheckForMutexes('Tai.exe') then exit;
   Base := ExpandConstant('{app}\');
   Result := '';
+  if InstallMode > 0 then begin
+    if not EmptyTarget(Base) then begin
+      Result := '请选择新的空目录，避免覆盖已有数据。';
+      exit;
+    end;
+    if InstallMode = 1 then
+      if not RunHelper('"' + SourcePath + '" "' + RemoveBackslashUnlessRoot(Base) + '"') then
+        Result := '迁移失败，原目录未改动。请检查权限、磁盘空间并选择独立的空目录。';
+    exit;
+  end;
   if not (DirExists(Base + 'Data') or DirExists(Base + 'AppIcons')) then exit;
   Backup := Base + 'TaiBackups\' + GetDateTimeString('yyyymmdd-hhnnss-zzz', '-', '-');
   Result := '备份失败，请检查目录权限和剩余空间。安装已停止。';

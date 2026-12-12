@@ -5,6 +5,8 @@ if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version") {
     throw "Expected tag v$version"
 }
 New-Item -ItemType Directory stage,dist | Out-Null
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /out:stage\TaiPortable.exe installer\Portable.cs
+if ($LASTEXITCODE) { throw 'Portable helper compilation failed' }
 Copy-Item UI/bin/Release stage/Tai -Recurse -Exclude *.pdb,*.xml
 Copy-Item TaiBug/bin/Release/TaiBug.exe*,LICENSE,privacy.txt stage/Tai
 foreach ($required in 'Tai.exe','TaiBug.exe','Core.dll','x86/SQLite.Interop.dll','x64/SQLite.Interop.dll') {
