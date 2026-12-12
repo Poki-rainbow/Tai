@@ -76,7 +76,7 @@ begin
   Base := ExpandConstant('{app}\');
   Result := '';
   if not (DirExists(Base + 'Data') or DirExists(Base + 'AppIcons')) then exit;
-  Backup := Base + 'TaiBackups\' + GetDateTimeString('yyyymmdd-hhnnss-zzz', '', '');
+  Backup := Base + 'TaiBackups\' + GetDateTimeString('yyyymmdd-hhnnss-zzz', '-', '-');
   Result := '备份失败，请检查目录权限和剩余空间。安装已停止。';
   if DirExists(Backup) then exit;
   if DirExists(Base + 'Data') then
